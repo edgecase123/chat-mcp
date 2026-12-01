@@ -143,7 +143,11 @@ test("no peers filter survives anywhere in the page", () => {
  */
 test("the absence assert reads real files holding a real export", () => {
   assert.match(LOGIC, /export function supervisedChildHandles\(/);
-  assert.match(APP, /supervisedChildHandles|childOnline/);
+  // ⚠️ `childOnline` ONLY, NOT AN ALTERNATION WITH `supervisedChildHandles`.
+  // The test below requires that name to be ABSENT from app.js, so accepting
+  // either here would let one test's control satisfy itself on the very string
+  // the other forbids.
+  assert.match(APP, /childOnline\(/);
 });
 
 /**
@@ -152,15 +156,29 @@ test("the absence assert reads real files holding a real export", () => {
  * section's signature projection. Slice 2b's row discriminator needs exactly
  * this question answered, and re-deriving it there would be a second copy.
  *
- * ⚠️ IF SLICE 2b IS ABANDONED, DELETE THE FUNCTION AND THIS TEST TOGETHER.
- * A kept export with no stated reader is how dead code becomes permanent.
+ * ⚠️ THIS TEST RETIRES IN THE COMMIT THAT GIVES THE FUNCTION A REAL CALLER.
+ * Its assertions are written to BREAK at that moment, so leaving it in place
+ * afterwards would read as "still no callers" when that had stopped being
+ * true. If slice 2b is abandoned instead, delete the function and this test
+ * together — a kept export with no stated reader is how dead code becomes
+ * permanent.
  */
 test("supervisedChildHandles is still exported, with its reason recorded", () => {
   assert.match(LOGIC, /export function supervisedChildHandles\(/);
   assert.equal(
     LOGIC.match(/supervisedChildHandles\(/g)?.length,
     1,
-    "a production caller came back — update this test's reason or drop it",
+    "a caller came back inside logic.js — update this test's reason or drop it",
+  );
+
+  // 🛑 `app.js` IS THE OTHER HALF, AND COUNTING logic.js ALONE MISSED IT.
+  // The export is reachable from the page, so a caller added there would leave
+  // the count above at 1 and this test green while its whole premise — that
+  // nothing calls the function — had quietly become false.
+  assert.doesNotMatch(
+    APP,
+    /supervisedChildHandles/,
+    "app.js calls it now, so it is no longer kept only for slice 2b",
   );
 });
 
