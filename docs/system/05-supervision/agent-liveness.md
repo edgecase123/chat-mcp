@@ -63,11 +63,11 @@ Three properties make that safe, and each has a test:
 | `last_seen_at` is **not touched**   | the child is gone, so its last real activity is the honest value                                                                                |
 | a restart needs **no `force`**      | `refuseLiveRival` returns early on a null incumbent pid, and the claim guard is `WHERE agents.pid IS @expected_pid` against the row's own value |
 
-⚠️ **The handle cleared is the CHILD's, never the supervisor's.** They differ by
-the `-agent` suffix, or by the grant. Clearing `opts.handle` would take a live
-supervisor offline — a worse fault than the original. `childBusHandle()` is the
-one reader, and it is a function rather than a captured value because
-`currentGrant` is reassigned on a child replace.
+⚠️ **The handle cleared is the child's bus row, which IS `opts.handle` since
+#482.** The two used to differ by an `-agent` suffix. `childBusHandle()` is
+still the one reader, and it is a function rather than a captured value because
+`currentGrant` is reassigned on a child replace and a replacement may carry a
+different handle.
 
 ## A death is an EVENT, and the supervisor goes with the child
 
@@ -82,19 +82,23 @@ lee ruled on 2026-11-16: announce the exit, then exit.
 ```
 child exits on its own        (a stop and a replace are excluded, see below)
   1  clearAgentPid            the handle reads offline
-  2  announceChildExit        kind "alert", in every room either handle is in
+  2  announceChildExit        kind "alert", in every room the handle is in
   3  hasStopped = true
   4  finishShutdown           socket + host bus closed, then onStopped fires
   5  process.exit(0)          wired to onStopped in src/index.ts
 ```
 
-### The audience is BOTH handles' rooms
+### The audience is the handle's rooms
 
-🛑 **The handle that goes offline is the CHILD's, and announcing to only its
-rooms reaches nobody.** Measured on 2026-11-16: `room_members` held 11 rows and
-none was an `-agent` handle. Peers address the agent by the **supervisor's**
-handle; the child handle is an implementation detail only `clearAgentPid`
-reads. So the audience is the union of both handles' rooms, deduplicated.
+**One handle, one lookup.** Peers address the agent by the handle the operator
+typed, and since #482 that is also the child's bus row.
+
+⚠️ **IT WAS A UNION OF TWO HANDLES' ROOMS, and that was a measurement rather
+than a preference.** The handle that went offline was the child's `-agent` one,
+and on 2026-11-16 `room_members` held 11 rows with no `-agent` handle among
+them — so announcing to the child's rooms alone reached NOBODY. Dropping the
+suffix is what collapsed the union, not a decision that the second half was
+unnecessary.
 
 ⚠️ **A peer who only ever DMs this agent and shares no room is not reached.**
 Rooms are the bus's broadcast. A fan-out to every past correspondent would be a

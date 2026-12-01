@@ -76,9 +76,6 @@ import {
   spawnFor,
   vendorsWithSpawn,
 } from "../../adapters/index.js";
-// Static, because `handleWhoami` is synchronous and needs the suffix inverse
-// to look a supervised child's handle up in `agents.json` (#371).
-import { childHandleFor, supervisorHandleFor } from "../../supervise/grant.js";
 import type { VendorSpawn } from "../../supervise/vendor.js";
 import { buildConfirmPlan } from "../../supervise/confirmPlan.js";
 import { refuseIfSupervisorLive } from "../../supervise/socket.js";
@@ -1053,32 +1050,23 @@ function registrationsOrEmpty(): RegistrationConfig {
  * `null` means unknown, and `reportsContextFor`'s header says why that is a
  * third answer rather than a `false`.
  *
- * ⚠️ THE PEER LIST IS KEYED BY THE CHILD HANDLE AND `agents.json` BY THE
- * SUPERVISOR'S. `supervisorHandleFor` is the only inverse of that suffix; a
- * lookup on the child handle alone misses every supervised agent, and a lookup
- * on the derived key alone misses a handle whose own name ends in `-agent`.
+ * ⚠️ ONE KEY SINCE #482. The peer list and `agents.json` are both keyed by the
+ * handle the operator typed, so this is a direct lookup. It used to need
+ * `supervisorHandleFor` to invert the `-agent` suffix, and that inverse was the
+ * reason a handle a human chose ending in `-agent` resolved to the wrong row.
  *
  * ⚠️ AN OPERATOR WHO REGISTERS THE WRONG VENDOR MISLABELS THE WAIT, and it
  * heals itself. A claude child under a `cursor` registration reads "n/a" until
  * its first reading arrives, after which `reportsContext` is never consulted.
  * Raised by claude1 on #371 and left as a note on purpose.
  *
- * Exported for its own test, as `approvalsSignature` is: the suffix inverse
- * above is the whole mechanism and a payload-shape guard cannot see it.
+ * Exported for its own test, as `approvalsSignature` is.
  */
 export function reportsContextOf(
   config: RegistrationConfig,
   handle: string,
 ): boolean | null {
-  const owner = supervisorHandleFor(handle);
-  // 🛑 THE DIRECT HIT WINS, AND THE INVERSE IS ONLY A FALLBACK.
-  // `supervisorHandleFor`'s own header says its answer is a HINT, not an
-  // identity: a handle a human chose ending in `-agent` looks like a child to
-  // it. Taking the derived key first made such a registration unreachable —
-  // `weird-agent` resolved through `weird`, which nothing registered.
-  const stored =
-    config.agents[handle] ??
-    (owner === null ? undefined : config.agents[owner]);
+  const stored = config.agents[handle];
 
   return stored === undefined ? null : reportsContextFor(stored.vendor);
 }
@@ -1747,7 +1735,7 @@ async function handleLiveAgents(
 
   respondJson(res, {
     agents: live.map((s) => {
-      const child = dao.getAgent(ctx.db, childHandleFor(s.handle));
+      const child = dao.getAgent(ctx.db, s.handle);
 
       return {
         handle: s.handle,

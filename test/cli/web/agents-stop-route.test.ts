@@ -99,13 +99,13 @@ test("with nothing running, the live list is empty rather than an error", async 
 test("a live supervisor is listed with its supervised child's context gauge", async () => {
   const h = await harness();
   dao.upsertAgent(h.db, {
-    handle: "gopher-agent",
+    handle: "gopher",
     pid: process.pid,
     session_id: "s",
-    display_name: "gopher-agent",
+    display_name: "gopher",
     metadata: {},
   });
-  dao.setAgentContext(h.db, "gopher-agent", 42_000, 100_000);
+  dao.setAgentContext(h.db, "gopher", 42_000, 100_000);
   const l = await WakeListener.bind("gopher", () => ({ ok: true }));
 
   try {
@@ -116,7 +116,13 @@ test("a live supervisor is listed with its supervised child's context gauge", as
     assert.equal(typeof body.agents[0].boundAt, "number");
     // Peer-shaped on purpose: the page's own gaugeDisplay() reads these, so
     // the 15-minute freshness window keeps ONE home.
-    assert.equal(body.agents[0].child.handle, "gopher-agent");
+    //
+    // ⚠️ `child.handle` NOW EQUALS `handle` (#482) and that duplication is
+    // DEFERRED, not overlooked: the web rows are reworked in #482 slice 2,
+    // which is where the field is removed. Asserting the equality here is what
+    // makes the deferral visible instead of silent.
+    assert.equal(body.agents[0].child.handle, "gopher");
+    assert.equal(body.agents[0].child.handle, body.agents[0].handle);
     assert.equal(body.agents[0].child.context_used, 42_000);
     assert.equal(body.agents[0].child.context_total, 100_000);
     assert.equal(body.agents[0].child.fresh, true);
@@ -353,10 +359,10 @@ test("a handle that is not a valid handle is refused, not left to throw", async 
 test("a live supervisor's child row carries the gate and the layer it came from", async () => {
   const h = await harness();
   dao.upsertAgent(h.db, {
-    handle: "gated-agent",
+    handle: "gated",
     pid: process.pid,
     session_id: "s",
-    display_name: "gated-agent",
+    display_name: "gated",
     metadata: {},
   });
   setGlobalContextGate(h.db, 60);
@@ -381,14 +387,14 @@ test("a live supervisor's child row carries the gate and the layer it came from"
 test("a per-handle override on the child beats the global, and says so", async () => {
   const h = await harness();
   dao.upsertAgent(h.db, {
-    handle: "override-agent",
+    handle: "override",
     pid: process.pid,
     session_id: "s",
-    display_name: "override-agent",
+    display_name: "override",
     metadata: {},
   });
   setGlobalContextGate(h.db, 60);
-  setHandleContextGate(h.db, "override-agent", 25);
+  setHandleContextGate(h.db, "override", 25);
   const l = await WakeListener.bind("override", () => ({ ok: true }));
 
   try {

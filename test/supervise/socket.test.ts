@@ -312,20 +312,20 @@ test("a socket dir that already exists wide open is tightened, not left alone", 
 });
 
 /**
- * 🚨 THE ARC GAP. A supervised child is registered on the bus as
- * `<handle>-agent` and the supervisor binds `<handle>`, deliberately — a child
- * sharing the supervisor's handle eats the deliveries meant for it (#35). On
- * the HOST that is fine, because the child's own shim watches
- * `notify/<handle>-agent`.
- *
- * 🛑 A CONTAINERIZED CHILD WATCHES NO NOTIFY FILE. The state dir is not
- * mounted, so the supervisor socket is its ONLY wake path — and every message
- * is addressed to the child handle, which had no socket. `deliverToSupervisor`
- * returned null and the message was dropped with no error anywhere.
+ * 🚨 THE ARC GAP. A containerized child watches NO notify file — the state dir
+ * is not mounted into it — so the supervisor socket is its ONLY wake path.
+ * Before #180 every message was addressed to a child handle that had no socket,
+ * `deliverToSupervisor` returned null, and the message was dropped with no
+ * error on either side.
  *
  * Measured against a live container: the supervisor log never moved.
+ *
+ * ⚠️ IT TOOK A TWO-STEP LOOKUP TO CLOSE until #482, because the child was
+ * registered under a derived name while the supervisor bound the bare one. One
+ * handle makes it a direct hit, and the next test guards that the stripping
+ * step did not survive in some other form.
  */
-test("🚨 a message addressed to the CHILD handle reaches its supervisor", async () => {
+test("🚨 a message addressed to the agent reaches its supervisor's socket", async () => {
   const seen: unknown[] = [];
   const l = await WakeListener.bind("boxed", (e) => {
     seen.push(e);
@@ -334,15 +334,12 @@ test("🚨 a message addressed to the CHILD handle reaches its supervisor", asyn
   });
 
   try {
-    const ack = await deliverToSupervisor(
-      "boxed-agent",
-      env(7, "for the child"),
-    );
+    const ack = await deliverToSupervisor("boxed", env(7, "for the child"));
 
     assert.deepEqual(
       ack,
       { ok: true, queued: "sent" },
-      "the child handle reached no supervisor",
+      "the agent's handle reached no supervisor",
     );
     assert.equal((seen[0] as { body: string }).body, "for the child");
   } finally {
@@ -351,10 +348,33 @@ test("🚨 a message addressed to the CHILD handle reaches its supervisor", asyn
 });
 
 /**
- * 🛑 THE PAIRED CONTROL. The fallback must not invent a supervisor: a child
- * handle whose supervisor is not listening still falls back to the notify
- * file, exactly as an unknown handle does.
+ * 🚨 THE DELETION GUARD FOR #482. The lookup must NOT strip a trailing
+ * suffix and retry against the shorter handle.
+ *
+ * 🛑 IT IS NOT A COSMETIC ASSERTION. While the strip existed, a send to
+ * `x-agent` was delivered to whatever bound `sock/x` — so reintroducing it
+ * would route one agent's messages into another's supervisor whenever a human
+ * chose a handle ending in that suffix.
  */
-test("🚨 a child handle with NO supervisor listening still returns null", async () => {
-  assert.equal(await deliverToSupervisor("unsupervised-agent", env(8)), null);
+test("🚨 a suffixed handle is NOT stripped back to a listening supervisor", async () => {
+  const l = await WakeListener.bind("boxed", () => ({ ok: true }));
+
+  try {
+    assert.equal(
+      await deliverToSupervisor("boxed-agent", env(9)),
+      null,
+      "the suffix was stripped and the message reached boxed's supervisor",
+    );
+  } finally {
+    await l.close();
+  }
+});
+
+/**
+ * 🛑 THE PAIRED CONTROL. The lookup must not invent a supervisor: a handle
+ * whose supervisor is not listening falls back to the notify file, exactly as
+ * an unknown handle does.
+ */
+test("🚨 a handle with NO supervisor listening still returns null", async () => {
+  assert.equal(await deliverToSupervisor("unsupervised", env(8)), null);
 });

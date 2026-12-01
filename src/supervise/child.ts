@@ -225,8 +225,13 @@ export interface SpawnOptions {
 
   /**
    * The SUPERVISOR's own handle, so a driver that needs per-handle state
-   * (registered mounts) can look it up. `grant.handle` is the CHILD's bus
-   * handle (`<handle>-agent`) and is the wrong key for that lookup.
+   * (registered mounts) can look it up.
+   *
+   * ⚠️ IT EQUALS `grant.handle` SINCE #482 and is kept as a separate field on
+   * purpose: a driver asks for the key its mounts are registered under, and a
+   * grant is optional. `child-shares-supervisor-handle.test.ts` asserts the
+   * equality, so the day they diverge again it is a failing test rather than a
+   * mount lookup that silently misses.
    */
   readonly supervisorHandle?: string;
 

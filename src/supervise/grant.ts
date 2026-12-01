@@ -19,11 +19,13 @@ import { AVAILABLE_BUILTINS, allowlistFor, defaultDirs } from "./allowlist.js";
  */
 export interface ChildGrant {
   /**
-   * The handle the CHILD registers under.
+   * The handle the CHILD registers under, which is the supervisor's own (#482).
    *
-   * Never the supervisor's own. A child sharing the supervisor's handle
-   * consumes the very messages the supervisor is delivering to it — `inbox`
-   * marks messages read, so the loser of that race sees an empty array.
+   * 🛑 ONE AGENT, ONE NAME. A derived `<handle>-agent` gave every supervised
+   * agent a second identity the operator never typed, and `#35`'s read race is
+   * not the reason to keep it: only ONE of the pair ever claims a bus handle.
+   * The supervisor binds a socket and registers nothing, which
+   * `child-shares-supervisor-handle.test.ts` asserts in both directions.
    */
   readonly handle: string;
 
@@ -101,36 +103,4 @@ export const defaultExtraDirs = defaultDirs;
  */
 export function availableBuiltins(allowed: readonly string[]): string[] {
   return [...new Set([...AVAILABLE_BUILTINS, ...builtinsFrom(allowed)])];
-}
-
-/**
- * The handle a supervised child registers under, derived from the supervisor's.
- *
- * Derived rather than configured so the two can never be made equal by
- * forgetting a flag.
- */
-export function childHandleFor(supervisorHandle: string): string {
-  return `${supervisorHandle}${CHILD_SUFFIX}`;
-}
-
-/** The suffix `childHandleFor` appends, and the only thing its inverse reads. */
-const CHILD_SUFFIX = "-agent";
-
-/**
- * The inverse of `childHandleFor`: the supervisor that owns a child handle, or
- * `null` for a handle that is not one.
- *
- * 🛑 PAIRED WITH `childHandleFor` ON PURPOSE. The two must agree on the
- * suffix, and a second copy of `'-agent'` anywhere else is how they drift.
- *
- * ⚠️ A HANDLE A HUMAN CHOSE ENDING IN `-agent` LOOKS LIKE A CHILD HERE. That
- * only matters when a supervisor by the shorter name is also listening, and
- * the caller treats the answer as a hint rather than an identity.
- */
-export function supervisorHandleFor(childHandle: string): string | null {
-  if (!childHandle.endsWith(CHILD_SUFFIX)) return null;
-
-  const owner = childHandle.slice(0, -CHILD_SUFFIX.length);
-
-  return owner.length === 0 ? null : owner;
 }

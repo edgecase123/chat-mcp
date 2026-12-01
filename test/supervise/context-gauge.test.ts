@@ -13,7 +13,6 @@ const dao = await import("../../src/storage/dao.js");
 const { startSupervisor } = await import("../../src/supervise/index.js");
 const { routeClaudeEvent } =
   await import("../../src/supervise/drivers/claude.js");
-const { childHandleFor } = await import("../../src/supervise/grant.js");
 const { deadPid } = await import("../support/dead-pid.js");
 import type { AgentChild, SpawnOptions } from "../../src/supervise/child.js";
 import type { ContextSnapshot } from "../../src/supervise/context-gauge.js";
@@ -90,7 +89,7 @@ test("the reading lands on the CHILD handle that list_agents shows", async () =>
   // The SHIM writes this row when the child registers on the bus. Nothing in
   // the supervisor creates it, and an UPDATE against a missing row is silent.
   dao.upsertAgent(db, {
-    handle: childHandleFor(handle),
+    handle: handle,
     pid: deadPid(),
     session_id: "child",
   });
@@ -115,7 +114,7 @@ test("the reading lands on the CHILD handle that list_agents shows", async () =>
       totalIsFallback: false,
     });
 
-    const child = dao.getAgent(db, childHandleFor(handle));
+    const child = dao.getAgent(db, handle);
 
     assert.equal(
       child?.context_used,
@@ -134,7 +133,7 @@ test("a fallback window is logged once, naming the id, not on every turn", async
 
   const handle = `ctxfall-${process.pid}`;
   dao.upsertAgent(db, {
-    handle: childHandleFor(handle),
+    handle: handle,
     pid: deadPid(),
     session_id: "child",
   });
@@ -215,7 +214,7 @@ test("a reading before the child has registered says so rather than vanishing", 
       `expected one notice, got ${JSON.stringify(lines)}`,
     );
     assert.equal(
-      dao.getAgent(db, childHandleFor(handle)),
+      dao.getAgent(db, handle),
       null,
       "no row should have been created",
     );
@@ -251,7 +250,7 @@ test("a gauge write that throws is logged, not swallowed, and does not escape", 
 
   try {
     dao.upsertAgent(db, {
-      handle: childHandleFor(handle),
+      handle: handle,
       pid: deadPid(),
       session_id: "child",
     });
