@@ -106,8 +106,12 @@ test("the child handles of every live supervisor are listed, childless ones skip
 });
 
 /**
- * ⚠️ A NON-ARRAY REACHES THIS BEFORE THE FIRST FETCH. `state.agents` starts
- * null, and a throw here blanks the whole sidebar rather than one section.
+ * ⚠️ A NON-ARRAY REACHES THIS FROM THE ROUTE, NOT FROM THE INITIAL STATE.
+ * `state.agents` starts as `[]`, so the first render is safe. What is not safe
+ * is `fetchLiveAgents`, which assigns `data.agents ?? []` — and `??` only
+ * substitutes for null and undefined. Any other non-array the route returns
+ * lands in state unchanged, and a throw here blanks the whole sidebar rather
+ * than one section.
  */
 test("an unfetched agents list yields no child handles", () => {
   assert.deepEqual(supervisedChildHandles(null), []);
