@@ -93,14 +93,14 @@ async function supervisorWithDb(handle: string, spawned: Spawned[]) {
   migrate(db);
   // The CHILD's row, registered with a LIVE pid as its own shim would.
   dao.upsertAgent(db, {
-    handle: `${handle}-agent`,
+    handle: handle,
     pid: process.pid,
     session_id: "s",
-    display_name: `${handle}-agent`,
+    display_name: handle,
     metadata: {},
   });
   assert.equal(
-    dao.getAgent(db, `${handle}-agent`)?.online,
+    dao.getAgent(db, handle)?.online,
     true,
     "fixture must start online",
   );
@@ -151,8 +151,8 @@ test("🚨 a replaced child is taken offline even though its exit is dropped as 
     // The old child's exit arrives LATE, after the generation moved.
     spawned[0]!.fireExit();
 
-    assert.equal(dao.getAgent(db, `${handle}-agent`)?.online, false);
-    assert.equal(dao.getAgent(db, `${handle}-agent`)?.pid, null);
+    assert.equal(dao.getAgent(db, handle)?.online, false);
+    assert.equal(dao.getAgent(db, handle)?.pid, null);
   } finally {
     await sup.stop();
     db.close();
@@ -174,15 +174,15 @@ test("🚨 a stale signal from the OLD child does not clear the NEW one", async 
 
     // The replacement re-registers its own pid, as its shim does on boot.
     dao.upsertAgent(db, {
-      handle: `${handle}-agent`,
+      handle: handle,
       pid: process.pid,
       session_id: "s2",
-      display_name: `${handle}-agent`,
+      display_name: handle,
       metadata: {},
       force: true,
     });
     assert.equal(
-      dao.getAgent(db, `${handle}-agent`)?.online,
+      dao.getAgent(db, handle)?.online,
       true,
       "the replacement is live",
     );
@@ -192,11 +192,11 @@ test("🚨 a stale signal from the OLD child does not clear the NEW one", async 
     spawned[0]!.fireExit();
 
     assert.equal(
-      dao.getAgent(db, `${handle}-agent`)?.online,
+      dao.getAgent(db, handle)?.online,
       true,
       "a stale exit cleared a LIVE child",
     );
-    assert.equal(dao.getAgent(db, `${handle}-agent`)?.pid, process.pid);
+    assert.equal(dao.getAgent(db, handle)?.pid, process.pid);
   } finally {
     await sup.stop();
     db.close();
@@ -215,7 +215,7 @@ test("🚨 a replace leaves the handle listed, so it can re-register", async () 
 
     const listed = dao.listAgents(db, true).map((a) => a.handle);
     assert.equal(
-      listed.includes(`${handle}-agent`),
+      listed.includes(handle),
       true,
       "the replace must not delete the row",
     );

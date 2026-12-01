@@ -354,14 +354,14 @@ async function supervisorWithAgentRow(
   const db = new DatabaseSync(":memory:");
   migrate(db);
   dao.upsertAgent(db, {
-    handle: `${handle}-agent`,
+    handle: handle,
     pid: process.pid,
     session_id: "s",
-    display_name: `${handle}-agent`,
+    display_name: handle,
     metadata: {},
   });
   assert.equal(
-    dao.getAgent(db, `${handle}-agent`)?.online,
+    dao.getAgent(db, handle)?.online,
     true,
     "the fixture must start online",
   );
@@ -390,8 +390,8 @@ test("🚨 a failed RESTART takes the dead child offline on the bus", async () =
     await deliver(handle, { id: 1, control: { kind: "restart", mode: "now" } });
     assert.equal(children.length, 1, "the restart spawn was supposed to throw");
 
-    assert.equal(dao.getAgent(db, `${handle}-agent`)?.pid, null);
-    assert.equal(dao.getAgent(db, `${handle}-agent`)?.online, false);
+    assert.equal(dao.getAgent(db, handle)?.pid, null);
+    assert.equal(dao.getAgent(db, handle)?.online, false);
   } finally {
     await sup.stop();
     db.close();
@@ -415,8 +415,8 @@ test("🚨 a failed REPLACE takes the dead child offline on the bus", async () =
       "the replacement spawn was supposed to throw",
     );
 
-    assert.equal(dao.getAgent(db, `${handle}-agent`)?.pid, null);
-    assert.equal(dao.getAgent(db, `${handle}-agent`)?.online, false);
+    assert.equal(dao.getAgent(db, handle)?.pid, null);
+    assert.equal(dao.getAgent(db, handle)?.online, false);
   } finally {
     await sup.stop();
     db.close();
