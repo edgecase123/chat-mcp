@@ -21,12 +21,7 @@ import { RateLimitGate } from "./rate-limit.js";
 import { openDb } from "../storage/db.js";
 import { notifyPeer } from "../notify/bus.js";
 import * as dao from "../storage/dao.js";
-import {
-  availableBuiltins,
-  childHandleFor,
-  defaultAllowed,
-  type ChildGrant,
-} from "./grant.js";
+import { availableBuiltins, defaultAllowed, type ChildGrant } from "./grant.js";
 import { createCanReplyPublisher } from "./can-reply.js";
 import { announceChildExit } from "./exit-event.js";
 import {
@@ -362,8 +357,10 @@ function directClause(): string {
  * The child's bus identity and tool grant, or undefined when replies are off.
  *
  * Derived from the supervisor's handle rather than configured, so the two can
- * never be made equal by forgetting a flag — a child sharing the supervisor's
- * handle consumes the deliveries meant for it (chat-mcp#35).
+ * 🛑 THE CHILD TAKES THE SUPERVISOR'S OWN HANDLE (#482). `#35`'s read race
+ * needs TWO claimants on one handle, and there is only ever one: the
+ * supervisor binds a socket and never calls `upsertAgent`. The child's shim is
+ * the sole registrant.
  */
 function buildGrant(
   opts: SupervisorOptions,
@@ -371,7 +368,7 @@ function buildGrant(
 ): ChildGrant | undefined {
   if (opts.reply === false) return undefined;
 
-  const handle = childHandleFor(opts.handle);
+  const handle = opts.handle;
 
   const allowed = opts.allowedTools ?? defaultAllowed(dirs);
 
@@ -799,13 +796,14 @@ export async function startSupervisor(
   let currentModel = opts.model;
 
   /**
-   * The handle the CHILD holds on the bus, which is never `opts.handle`.
+   * The handle the CHILD holds on the bus, which is `opts.handle` (#482).
    *
    * 🛑 READ IT, DO NOT CACHE IT. `currentGrant` is reassigned on a replace, so
-   * a value captured at wiring time names the previous grant's handle.
+   * a value captured at wiring time names the previous grant's handle. The
+   * grant still wins over `opts.handle` because a replacement may carry a
+   * different one.
    */
-  const childBusHandle = () =>
-    currentGrant?.handle ?? childHandleFor(opts.handle);
+  const childBusHandle = () => currentGrant?.handle ?? opts.handle;
 
   /**
    * Whether the child holds the one tool the DM clause names.
@@ -1745,8 +1743,7 @@ export async function startSupervisor(
           // than an unannounced death.
           try {
             const told = announceChildExit(approvalsDb, {
-              supervisorHandle: opts.handle,
-              childHandle: childBusHandle(),
+              handle: childBusHandle(),
               code,
               signal,
             });
@@ -1754,7 +1751,7 @@ export async function startSupervisor(
             log(
               told.length > 0
                 ? `announced the exit in ${told.join(" ")}`
-                : `nobody to announce the exit to: neither ${opts.handle} nor ${childBusHandle()} is in a room`,
+                : `nobody to announce the exit to: ${childBusHandle()} is in no room`,
             );
           } catch (err) {
             log(`FAILED to announce the child's exit: ${String(err)}`);

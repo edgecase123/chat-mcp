@@ -12,7 +12,6 @@ import {
   socketDir,
   socketPathFor,
 } from "../util/paths.js";
-import { supervisorHandleFor } from "./grant.js";
 import { isHandle } from "../util/naming.js";
 
 /**
@@ -432,31 +431,22 @@ async function isLive(path: string): Promise<boolean> {
  * The socket to hand an envelope to, or `null` when nothing is listening.
  *
  * 🛑 A CHILD HANDLE FALLS BACK TO ITS SUPERVISOR, AND THAT IS THE WHOLE ARC.
- * A supervised child is registered on the bus as `<handle>-agent` while the
- * supervisor binds `<handle>` — deliberately, so the child cannot eat the
- * deliveries meant for its supervisor (#35). On the host that costs nothing,
- * because the child's own shim watches `notify/<handle>-agent`.
+ * A supervised child shares its supervisor's handle (#482), so this is a
+ * single lookup: the socket a supervisor binds is named for the same handle
+ * the child registers under.
  *
  * 🛑 A CONTAINERIZED CHILD WATCHES NO NOTIFY FILE. The state dir is not
- * mounted into it, so this socket is its only wake path. Without the fallback
- * every message addressed to it returned `null` here and was dropped with no
- * error on either side.
+ * mounted into it, so this socket is its only wake path. Without it every
+ * message addressed to it returned `null` here and was dropped with no error
+ * on either side.
  *
- * The direct socket is tried FIRST, so a real supervisor whose own handle ends
- * in `-agent` still wins over the one it would otherwise be mistaken for.
+ * ⚠️ IT WAS A TWO-STEP LOOKUP until #482. Step 2 stripped `-agent` and retried,
+ * and existed only because the two names differed.
  */
 function supervisorSocketFor(handle: string): string | null {
   const direct = socketPathFor(handle);
 
-  if (existsSync(direct)) return direct;
-
-  const owner = supervisorHandleFor(handle);
-
-  if (owner === null) return null;
-
-  const viaOwner = socketPathFor(owner);
-
-  return existsSync(viaOwner) ? viaOwner : null;
+  return existsSync(direct) ? direct : null;
 }
 
 export async function deliverToSupervisor(

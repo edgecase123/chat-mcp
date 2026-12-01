@@ -8,7 +8,6 @@ import {
   roomTargetRefusal,
   unknownPeerRefusal,
 } from "../../util/naming.js";
-import { childHandleFor } from "../../supervise/grant.js";
 import { tickBacklogSafely } from "../backlog-check.js";
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -52,13 +51,8 @@ export function installSend(server: McpServer, ctx: ShimContext): void {
             ),
           );
         }
-        const child = childHandleFor(to);
         throw new Error(
-          unknownPeerRefusal(
-            to,
-            dao.getAgent(ctx.db, child) ? child : null,
-            "Call list_agents to see who is registered.",
-          ),
+          unknownPeerRefusal(to, "Call list_agents to see who is registered."),
         );
       }
       if (recipient.can_reply === 0) {

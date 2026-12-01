@@ -12,7 +12,6 @@ process.env.CHAT_MCP_HOME = mkdtempSync(join(tmpdir(), "chat-mcp-canreply-"));
 const { migrate } = await import("../../src/storage/db.js");
 const { startSupervisor } = await import("../../src/supervise/index.js");
 const dao = await import("../../src/storage/dao.js");
-const { childHandleFor } = await import("../../src/supervise/grant.js");
 import type { AgentChild, SpawnOptions } from "../../src/supervise/child.js";
 import { supervisorOptions } from "../support/supervisor-options.js";
 
@@ -81,7 +80,8 @@ async function waitForCanReply(
 test("🚨 --no-reply publishes 0 once the child registers, not before", async () => {
   const db = liveDb();
   const handle = `cr-mute-${process.pid}`;
-  const child = childHandleFor(handle);
+  // #482 — the child's bus handle IS the supervisor's.
+  const child = handle;
 
   const sup = await startSupervisor(
     supervisorOptions({
@@ -127,7 +127,8 @@ test("🚨 --no-reply publishes 0 once the child registers, not before", async (
 test("🚨 a child WITH a send tool publishes 1, so the value is derived", async () => {
   const db = liveDb();
   const handle = `cr-live-${process.pid}`;
-  const child = childHandleFor(handle);
+  // #482 — the child's bus handle IS the supervisor's.
+  const child = handle;
 
   const sup = await startSupervisor(
     supervisorOptions({

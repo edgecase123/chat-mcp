@@ -12,7 +12,6 @@ process.env.CHAT_MCP_HOME = mkdtempSync(join(tmpdir(), "chat-mcp-actwire-"));
 const { migrate } = await import("../../src/storage/db.js");
 const dao = await import("../../src/storage/dao.js");
 const { startSupervisor } = await import("../../src/supervise/index.js");
-const { childHandleFor } = await import("../../src/supervise/grant.js");
 const { deliverToSupervisor } = await import("../../src/supervise/socket.js");
 const { HANDSHAKE_PARAM } = await import("../../src/cli/web/credential.js");
 const { stateDir } = await import("../../src/util/paths.js");
@@ -129,7 +128,7 @@ test("🔴 a child event PULSES, and it pulses on the CHILD handle", async () =>
 
   const handle = `actwire-${process.pid}`;
   dao.upsertAgent(db, {
-    handle: childHandleFor(handle),
+    handle: handle,
     pid: deadPid(),
     session_id: "child",
   });
@@ -152,9 +151,7 @@ test("🔴 a child event PULSES, and it pulses on the CHILD handle", async () =>
     h.children[0]?.event?.(ASSISTANT);
     await settle();
 
-    assert.deepEqual(web.seen, [
-      { handle: childHandleFor(handle), phase: "tick" },
-    ]);
+    assert.deepEqual(web.seen, [{ handle: handle, phase: "tick" }]);
   } finally {
     await sup.stop();
     await web.close();
@@ -171,7 +168,7 @@ test("🔴 a turn end pulses `end`, and it is not swallowed by the tick throttle
 
   const handle = `actend-${process.pid}`;
   dao.upsertAgent(db, {
-    handle: childHandleFor(handle),
+    handle: handle,
     pid: deadPid(),
     session_id: "child",
   });
@@ -261,7 +258,7 @@ test("🔴 a child that EXITS clears the dot, rather than leaving it to the 30s 
 
   const handle = `actexit-${process.pid}`;
   dao.upsertAgent(db, {
-    handle: childHandleFor(handle),
+    handle: handle,
     pid: deadPid(),
     session_id: "child",
   });
@@ -284,9 +281,7 @@ test("🔴 a child that EXITS clears the dot, rather than leaving it to the 30s 
     h.children[0]?.exitLate();
     await settle();
 
-    assert.deepEqual(web.seen, [
-      { handle: childHandleFor(handle), phase: "end" },
-    ]);
+    assert.deepEqual(web.seen, [{ handle: handle, phase: "end" }]);
   } finally {
     await sup.stop();
     await web.close();
@@ -308,7 +303,7 @@ test("🔴 a REPLACED child clears its dot, because its own exit arrives stale a
 
   const handle = `actrepl-${process.pid}`;
   dao.upsertAgent(db, {
-    handle: childHandleFor(handle),
+    handle: handle,
     pid: deadPid(),
     session_id: "child",
   });
@@ -347,7 +342,7 @@ test("🔴 a REPLACED child clears its dot, because its own exit arrives stale a
     assert.equal(h.children.length, 2, "no replacement child was spawned");
     assert.deepEqual(
       web.seen,
-      [{ handle: childHandleFor(handle), phase: "end" }],
+      [{ handle: handle, phase: "end" }],
       "the replaced child never cleared its dot",
     );
 

@@ -30,7 +30,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startSupervisor } from "../src/supervise/index.ts";
 import { spawnClaude } from "../src/supervise/child.ts";
-import { childHandleFor } from "../src/supervise/grant.ts";
 import { deliverToSupervisor } from "../src/supervise/socket.ts";
 import { openDb } from "../src/storage/db.ts";
 import * as dao from "../src/storage/dao.ts";
@@ -45,7 +44,8 @@ if (!process.env.CHAT_MCP_LIVE) {
 
 const HANDLE = `live-${process.pid}`;
 const PROBE = `${HANDLE}-probe`;
-const CHILD = childHandleFor(HANDLE);
+// #482 — the child registers under the supervisor's own handle.
+const CHILD = HANDLE;
 const IDLE_GAP_MS = Number(process.env.IDLE_GAP_SECONDS ?? 90) * 1000;
 const TURN_TIMEOUT_MS = Number(process.env.TURN_TIMEOUT_SECONDS ?? 180) * 1000;
 

@@ -184,11 +184,14 @@ lookup that produces the third answer — `spawnFor` throws, and `agents.json` i
 the operator-edited half that `registerAgent` deliberately does not check for
 spawnability.
 
-⚠️ **The join crosses a handle suffix.** `agents.json` is keyed by the
-SUPERVISOR's handle and every gauge row by its CHILD's. `reportsContextOf` tries
-the row's own handle first and `supervisorHandleFor` second — the direct hit
-first, because a handle a human chose ending in `-agent` looks like a child to
-that inverse.
+**The join is a direct lookup since #482.** `agents.json` and every gauge row
+are keyed by the same handle — the one the operator typed.
+
+⚠️ **IT CROSSED A SUFFIX UNTIL THEN.** `agents.json` was keyed by the
+supervisor's handle and every gauge row by its child's, so `reportsContextOf`
+needed `supervisorHandleFor` to invert `-agent`. That inverse is why a handle a
+human chose ending in `-agent` resolved through the wrong row, and
+`reports-context-lookup.test.ts` now guards that no stripping came back.
 
 ⚠️ **An operator who registers the wrong vendor mislabels the WAIT and nothing
 else.** The split sits inside the no-reading branch, so once a real reading
@@ -209,9 +212,12 @@ the handle's own gate. The percentage beside an agent's name is where they land:
 | GATE  | 100%     | 50         | 80         | restart — no fourth colour |
 
 🛑 **THE AUDIENCE IS THE OPERATOR'S SCREEN, NOT THE BUS.** lee ruled this on
-2026-11-18. A room post was the alternative and it is vacuous: no `-agent`
-handle is a member of any room, so there is no room to pick, and a new one
-would need membership plumbing whose only reader is this page anyway.
+2026-11-18. A room post was the alternative and it was vacuous at the time: no
+`-agent` handle was a member of any room, so there was no room to pick. #482
+removed the suffix, so a supervised agent now holds the handle its rooms know —
+but the ruling stands on its own, because the gradient is a per-operator
+reading and a new room would need membership plumbing whose only reader is this
+page anyway.
 
 🛑 **NO HYSTERESIS — lee ruled "A-Stateless".** The colour steps back down the
 instant the fill does. `gauge.ts` BANDS carry a reset 5 points under each warn

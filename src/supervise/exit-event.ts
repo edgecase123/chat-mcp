@@ -3,10 +3,15 @@ import type { Db } from "../storage/db.js";
 import { announceToRoom } from "../messaging/room-announce.js";
 
 export interface ChildExitEvent {
-  /** The handle this supervisor serves, which is how peers address the agent. */
-  supervisorHandle: string;
-  /** The handle the CHILD held on the bus, which is the row that went offline. */
-  childHandle: string;
+  /**
+   * The one handle this agent holds — the supervisor's, which is also the
+   * child's bus row since #482.
+   *
+   * 🛑 IT WAS TWO FIELDS, `supervisorHandle` and `childHandle`. They always
+   * held the same value once the suffix went, which is the second-home defect
+   * #482 exists to remove.
+   */
+  handle: string;
   code: number | null;
   signal: string | null;
 }
@@ -14,18 +19,14 @@ export interface ChildExitEvent {
 /**
  * The rooms that must hear about this agent's death, each one once.
  *
- * 🛑 BOTH HANDLES, AND THAT IS A MEASUREMENT RATHER THAN A PREFERENCE. The
- * handle that goes offline is the child's `-agent` handle, so announcing to
- * only its rooms is the obvious reading — and on the live bus it reaches
- * NOBODY. `room_members` held 11 rows on 2026-11-16 and none was an `-agent`
- * handle: peers know the agent by the supervisor's handle. Announcing to only
- * one of the two is silent under one of the two registration shapes.
+ * ⚠️ IT UNIONED TWO HANDLES UNTIL #482, and that was a measurement: on the live
+ * bus no `-agent` handle was a member of anything, so announcing to the child's
+ * rooms alone reached NOBODY. One handle makes the union a single lookup.
  */
 function roomsToTell(db: Db, event: ChildExitEvent): string[] {
   const names = new Set<string>();
 
-  for (const handle of [event.supervisorHandle, event.childHandle])
-    for (const room of dao.myRooms(db, handle)) names.add(room.name);
+  for (const room of dao.myRooms(db, event.handle)) names.add(room.name);
 
   return [...names].sort();
 }
@@ -57,8 +58,8 @@ function reason(event: ChildExitEvent): string {
 export function announceChildExit(db: Db, event: ChildExitEvent): string[] {
   const rooms = roomsToTell(db, event);
   const body =
-    `🔴 ${event.childHandle} exited (${reason(event)}). ` +
-    `Its supervisor is shutting down, so ${event.supervisorHandle} is offline ` +
+    `🔴 ${event.handle} exited (${reason(event)}). ` +
+    `Its supervisor is going down with it, so it is offline ` +
     `and anything handed to it was not done.`;
 
   for (const room of rooms)

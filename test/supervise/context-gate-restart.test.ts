@@ -14,7 +14,6 @@ const { migrate } = await import("../../src/storage/db.js");
 const dao = await import("../../src/storage/dao.js");
 const { startSupervisor, CONTEXT_GATE_CADENCE_MS } =
   await import("../../src/supervise/index.js");
-const { childHandleFor } = await import("../../src/supervise/grant.js");
 const { setHandleContextGate } =
   await import("../../src/storage/context-gate.js");
 const { deadPid } = await import("../support/dead-pid.js");
@@ -104,7 +103,8 @@ async function harness(
   migrate(db);
 
   const handle = `ctxgate-${process.pid}-${suffix}`;
-  const childHandle = childHandleFor(handle);
+  // #482 — the child's bus handle IS the supervisor's.
+  const childHandle = handle;
 
   // 🛑 A LONG SUFFIX FAILS AS `listen EINVAL`, WHICH READS LIKE A BROKEN
   // SUPERVISOR. A unix socket path caps at ~104 bytes on macOS and the state

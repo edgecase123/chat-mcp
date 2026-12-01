@@ -13,7 +13,6 @@ const { migrate } = await import("../../src/storage/db.js");
 const dao = await import("../../src/storage/dao.js");
 const { startSupervisor } = await import("../../src/supervise/index.js");
 const { claudeSpawn } = await import("../../src/adapters/claude-spawn.js");
-const { childHandleFor } = await import("../../src/supervise/grant.js");
 import type { AgentChild, SpawnOptions } from "../../src/supervise/child.js";
 
 /**
@@ -153,6 +152,21 @@ test("🚨 a child's own exit is announced to the rooms the agent's peers know i
       /243/,
       "the announcement drops the exit code, which is the one detail an operator starts from",
     );
+    // 🛑 THE WHOLE SENTENCE, because `/exited/` and `/243/` both pass on copy
+    // that names no agent. #482 rewrote this line and nothing here could fail.
+    assert.equal(
+      posted[0]!.body,
+      `🔴 ${handle} exited (code=243 signal=null). Its supervisor is going ` +
+        `down with it, so it is offline and anything handed to it was not done.`,
+      "the announcement's wording drifted, and it is the only thing a room sees",
+    );
+    // ⚠️ ONE NAME, ONCE. Two handles per agent is what #482 removed, so the
+    // body must not reacquire a second one.
+    assert.equal(
+      posted[0]!.body.match(new RegExp(handle, "g"))?.length,
+      1,
+      "the agent is named twice, which is the two-handle shape #482 deleted",
+    );
     assert.equal(
       posted[0]!.kind,
       "alert",
@@ -173,7 +187,7 @@ test("🚨 the exit is announced to a room the CHILD handle is a member of", asy
   const handle = `ec${process.pid}`;
   const { sup, db, floor } = await supervisorIn(
     handle,
-    [{ room: "#r2", member: childHandleFor(handle) }],
+    [{ room: "#r2", member: handle }],
     children,
   );
 
@@ -203,7 +217,7 @@ test("🚨 a room BOTH handles are in is told exactly once", async () => {
     handle,
     [
       { room: "#r3", member: handle },
-      { room: "#r3", member: childHandleFor(handle) },
+      { room: "#r3", member: handle },
     ],
     children,
   );
