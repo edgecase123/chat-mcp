@@ -116,6 +116,14 @@ test("the child handles of every live supervisor are listed, childless ones skip
 test("an unfetched agents list yields no child handles", () => {
   assert.deepEqual(supervisedChildHandles(null), []);
   assert.deepEqual(supervisedChildHandles(undefined), []);
+
+  // 🛑 THE CASE THE DOCBLOCK ABOVE IS ABOUT, AND IT WAS THE ONE NOT COVERED.
+  // `??` already handles the two above, so they never reach here from the
+  // route. These two do, and asserting only null and undefined left the
+  // docblock's claim untested. Caught by claude1 reviewing PR 497.
+  assert.deepEqual(supervisedChildHandles({}), []);
+  assert.deepEqual(supervisedChildHandles("x"), []);
+  assert.deepEqual(supervisedChildHandles(7), []);
 });
 
 /**
