@@ -430,10 +430,9 @@ async function isLive(path: string): Promise<boolean> {
 /**
  * The socket to hand an envelope to, or `null` when nothing is listening.
  *
- * 🛑 A CHILD HANDLE FALLS BACK TO ITS SUPERVISOR, AND THAT IS THE WHOLE ARC.
- * A supervised child shares its supervisor's handle (#482), so this is a
- * single lookup: the socket a supervisor binds is named for the same handle
- * the child registers under.
+ * 🛑 ONE LOOKUP, BECAUSE ONE AGENT HAS ONE NAME (#482). A supervised child
+ * shares its supervisor's handle, so the socket a supervisor binds is named for
+ * the same handle the child registers under. There is nothing to fall back to.
  *
  * 🛑 A CONTAINERIZED CHILD WATCHES NO NOTIFY FILE. The state dir is not
  * mounted into it, so this socket is its only wake path. Without it every

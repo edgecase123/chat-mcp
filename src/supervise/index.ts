@@ -356,11 +356,13 @@ function directClause(): string {
 /**
  * The child's bus identity and tool grant, or undefined when replies are off.
  *
- * Derived from the supervisor's handle rather than configured, so the two can
  * 🛑 THE CHILD TAKES THE SUPERVISOR'S OWN HANDLE (#482). `#35`'s read race
  * needs TWO claimants on one handle, and there is only ever one: the
  * supervisor binds a socket and never calls `upsertAgent`. The child's shim is
  * the sole registrant.
+ *
+ * ⚠️ IT WAS DERIVED, NOT CONFIGURED, so the two could never be made equal by
+ * forgetting a flag. They are equal on purpose now.
  */
 function buildGrant(
   opts: SupervisorOptions,
