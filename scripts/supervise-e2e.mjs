@@ -31,6 +31,7 @@ import { startSupervisor } from "../src/supervise/index.ts";
 import { deliverToSupervisor } from "../src/supervise/socket.ts";
 import { openDb } from "../src/storage/db.ts";
 import * as dao from "../src/storage/dao.ts";
+import { claudeSpawn } from "../src/adapters/claude-spawn.ts";
 
 if (!process.env.CHAT_MCP_LIVE) {
   console.error(
@@ -139,7 +140,7 @@ const db = openDb();
  * not which argument the agent chose to carry the sentinel.
  */
 const published = () => {
-  const agent = dao.getAgent(db, `${HANDLE}-agent`);
+  const agent = dao.getAgent(db, HANDLE);
 
   return `${agent?.focus ?? ""} ${agent?.status ?? ""}`.includes(SENTINEL);
 };
@@ -168,7 +169,7 @@ const record = (name, ok, detail) => {
   );
 };
 
-const pending = () => dao.pendingApprovals(db, `${HANDLE}-agent`);
+const pending = () => dao.pendingApprovals(db, HANDLE);
 
 console.log(`path under test: ${PATH_UNDER_TEST}`);
 console.log(`handle=${HANDLE}  workdir=${workdir}`);
@@ -176,6 +177,8 @@ console.log(`remote=${remote}\n`);
 
 const sup = await startSupervisor({
   handle: HANDLE,
+  // A vendor is DECLARED, never inferred — see wiring.ts's assert.
+  vendor: claudeSpawn,
   extraDirs: [root],
   // Throwaway handle. Without this it stays on the bus after the run.
   ephemeral: true,
