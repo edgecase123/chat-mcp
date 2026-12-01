@@ -380,12 +380,17 @@ test("submitRegistration clears in the success branch and repaints after both", 
 });
 
 /**
- * 🛑 #374 — THE PEERS SECTION NOW HIDES SUPERVISED CHILDREN, so a child
- * appearing changes what it renders while `state.peers` is byte-identical.
- * Undeclared, the duplicate row would persist until some unrelated peer event
- * happened to rebuild the section.
+ * 🛑 #482 INVERTED #374 HERE, AND THIS TEST USED TO EXPECT THE OPPOSITE. While
+ * the peers section hid supervised children, a child appearing changed what it
+ * rendered with `state.peers` byte-identical, so `agents` had to be declared.
+ * lee retired that filter on 2026-12-01, so the section no longer reads the
+ * agents payload at all.
+ *
+ * ⚠️ THE PEERS ROW IS NOT LOST, IT ARRIVES ON ITS OWN PAYLOAD. The child is a
+ * real registration, so `state.peers` is what gains it — see the test below,
+ * which is this one's other half.
  */
-test("a supervised child appearing rebuilds agents AND peers", () => {
+test("a supervised child appearing rebuilds agents only, never peers", () => {
   const due = plan((s) => {
     s.agents = [
       {
@@ -395,14 +400,34 @@ test("a supervised child appearing rebuilds agents AND peers", () => {
     ];
   });
 
-  assert.deepEqual(due, ["agents", "peers"]);
+  assert.deepEqual(due, ["agents"]);
 });
 
 /**
- * ⚠️ THE CONTROL FOR THE TEST ABOVE, AND IT DISCRIMINATES IN BOTH DIRECTIONS.
- * Signing the whole `agents` payload for the peers section would rebuild it on
- * every gauge tick — the churn #399 existed to stop — and a projection that
- * returned a constant would satisfy the test above while never hiding anything.
+ * 🛑 THE OTHER HALF, AND WITHOUT IT THE TEST ABOVE READS AS A LOST REBUILD.
+ * Retiring the filter is only safe because the peers row's one input still
+ * announces it. A supervised child joining the bus moves `state.peers`, and
+ * that is what draws its peers row.
+ */
+test("a supervised child joining the bus still rebuilds peers", () => {
+  const due = plan((s) => {
+    s.peers = [
+      { handle: "a", online: true },
+      { handle: "sup-agent", online: true },
+    ];
+  });
+
+  assert.deepEqual(due, ["peers"]);
+});
+
+/**
+ * ⚠️ THE CONTROL FOR THE AGENTS SECTION'S OWN PROJECTION. `agentsWithoutClock`
+ * is what keeps a gauge tick from rebuilding it, and without this test a
+ * projection that signed the whole payload would look correct.
+ *
+ * 🛑 IT NO LONGER DISCRIMINATES FOR PEERS, and saying so is the point. The
+ * peers section has no `agents` input since #482, so its half of this
+ * assertion is now true by construction rather than by a projection working.
  */
 test("a clock-only agents change rebuilds neither agents nor peers", () => {
   const due = plan((s) => {
@@ -447,18 +472,37 @@ test("renderSidebar paints the agent dots after it rebuilds", () => {
 });
 
 /**
+ * `paintPulse`'s body ALONE, bounded at the next top-level declaration.
+ *
+ * 🛑 SLICING TO THE END OF THE FILE IS WHAT THIS EXISTS TO STOP. An unbounded
+ * slice carries every later function, so a `return` assertion below would read
+ * `connectSse`'s returns and pass whatever `paintPulse` does.
+ */
+function pulseBody(): string {
+  const start = APP_CODE.indexOf("function paintPulse(");
+  if (start === -1) return "";
+
+  const rest = APP_CODE.slice(start + 1);
+  const end = rest.indexOf("\nfunction ");
+
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
+/**
  * 🛑 WHAT MAKES `activity`'s ABSENCE SAFE, AND IT IS A PROPERTY OF ONE
  * SELECTOR. `paintPulse` is not scoped to the peers section, so it already
  * dresses an agent row — which is built with `kind: "peer"` and therefore
  * carries `data-kind="peer"`. Scope that selector to a section and the agents
  * row silently stops pulsing, with the planner test above still green.
  *
- * ⚠️ ONE ROW PER HANDLE IS THE OTHER HALF. `querySelector` takes the first
- * match, and `peersMinusSupervised` is what guarantees a supervised child is
- * not also drawn in the peers section.
+ * 🛑 TWO ROWS PER HANDLE IS NOW THE NORMAL CASE (#482). A supervised agent is
+ * drawn in the agents section AND in the peers section, both carrying
+ * `data-kind="peer"` and the same `data-handle`. The filter that used to
+ * guarantee one row is retired, so a selector taking the FIRST match dresses
+ * the agents row and leaves the peers row showing stale state.
  */
 test("the pulse selector reaches an agent row, not just a peers one", () => {
-  const body = APP_CODE.slice(APP_CODE.indexOf("function paintPulse("));
+  const body = pulseBody();
 
   assert.ok(body.length > 0, "paintPulse not found in app.js");
 
@@ -474,5 +518,55 @@ test("the pulse selector reaches an agent row, not just a peers one", () => {
     selector![1]!,
     /data-section|\.agent|sidebar__section/,
     "the pulse selector is scoped to a section, so it cannot reach an agent row",
+  );
+});
+
+/**
+ * 🛑 EVERY MATCHING ROW, NOT THE FIRST ONE (#482). A supervised agent now has a
+ * row in both sections under one handle, so `querySelector` dresses the agents
+ * row and the peers row keeps whatever it was last rendered with.
+ *
+ * ⚠️ THIS IS A SOURCE PIN, NOT A MEASUREMENT, for the reason the file header
+ * gives: nothing here runs `app.js` in a browser. It cannot see how many rows
+ * the loop actually dressed — only that the code can reach more than one.
+ */
+test("the pulse selects EVERY row for a handle, not just the first", () => {
+  const body = pulseBody();
+
+  assert.ok(body.length > 0, "paintPulse not found in app.js");
+  assert.match(
+    body,
+    /querySelectorAll\(/,
+    "paintPulse still takes the first match, so one of the two rows stays stale",
+  );
+});
+
+/**
+ * 🛑 THE LOOP MUST NOT `return`, AND THIS IS STRICTER THAN A BEHAVIOURAL TEST
+ * WOULD BE. Two of `paintPulse`'s exits are per-row work: a row with no dot
+ * element, and the END phase that strips the attributes a tick set. A test that
+ * pulsed a tick across two rows would pass straight over the end-phase exit,
+ * because that branch only runs when `dotTitle` returns null.
+ *
+ * ⚠️ A BARE `return` ANYWHERE IN THE BODY FAILS THIS, including a guard that
+ * is genuinely whole-function. That is deliberate — hoist such a guard above
+ * the loop, where it cannot be mistaken for a per-row exit.
+ */
+test("no exit inside paintPulse can abandon the rows it has not reached yet", () => {
+  const body = pulseBody();
+
+  assert.ok(body.length > 0, "paintPulse not found in app.js");
+  // ⚠️ `for (` ALONE IS VACUOUS HERE. The end-phase branch already loops over
+  // three attribute names, so the guard has to name the ROW loop or it passes
+  // on code that never iterated a row at all.
+  assert.match(
+    body,
+    /for \(const row of/,
+    "no loop over the rows — the assertion below would be vacuous",
+  );
+  assert.doesNotMatch(
+    body,
+    /\breturn\b/,
+    "a `return` in paintPulse skips every row after the one it bailed on",
   );
 });

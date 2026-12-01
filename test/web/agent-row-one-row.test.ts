@@ -1,24 +1,39 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   agentRow,
   childOnline,
-  peersMinusSupervised,
   supervisedChildHandles,
 } from "../../web/assets/logic.js";
 
 /**
- * #374 — a dockerized agent appeared TWICE in the sidebar, under two handles.
+ * #374's agent row, and #482's retirement of its one-row rule.
  *
- * 🛑 THE TWO ROWS WERE ONE AGENT. The Agents row was keyed by the SUPERVISOR
- * handle; the Peers row was its CHILD. An operator counted agents off the
- * panel and got the wrong number.
+ * 🛑 THE ONE-ROW INVARIANT THIS FILE IS NAMED FOR IS GONE. #374 hid a
+ * supervised child from the peers section, because the two rows were keyed by
+ * two different handles and nothing on screen said they were one agent. #482
+ * made the child share its supervisor's handle, and lee then ruled on
+ * 2026-12-01 that a supervised agent gets TWO rows deliberately.
  *
- * lee ruled it on 2026-11-21: *"i'd like the dockerized agents to look like
- * other agents like yourselves look in the web ui"*, and of `bound Nm`,
- * *"that looks confusing to a user and i'm not sure of the value in displaying
- * it as it exists now"*.
+ * ⚠️ THE FILE IS KEPT, NOT DELETED. It still owns the only coverage of
+ * `agentRow`, `childOnline` and `supervisedChildHandles`.
+ *
+ * lee's #374 ruling of 2026-11-21 still stands for the ROW's shape: *"i'd like
+ * the dockerized agents to look like other agents like yourselves look in the
+ * web ui"*, and of `bound Nm`, *"that looks confusing to a user and i'm not
+ * sure of the value in displaying it as it exists now"*.
  */
+
+const LOGIC = readFileSync(
+  new URL("../../web/assets/logic.js", import.meta.url),
+  "utf8",
+);
+
+const APP = readFileSync(
+  new URL("../../web/assets/app.js", import.meta.url),
+  "utf8",
+);
 
 const NOW = 1_700_000_000_000;
 
@@ -100,42 +115,77 @@ test("an unfetched agents list yields no child handles", () => {
 });
 
 /**
- * 🛑 THE DEFECT. The child is a real peer on the bus, so `listAgents` returns
- * it and the Peers section drew a second row for an agent the Agents section
- * had already drawn.
+ * 🛑 THE FILTER IS RETIRED, NOT RE-FED (#482). lee ruled a supervised agent
+ * gets a row in both sections, so hiding the child is the behaviour that is
+ * now wrong. The ticket's original proposal was to keep the filter and feed it
+ * from a different source; that is superseded.
+ *
+ * ⚠️ AN ABSENCE ASSERT, so it needs the import below to be its control. A
+ * typo'd name would satisfy a source grep on its own.
  */
-test("a peer that is a supervised child is dropped from the peers list", () => {
-  const peers = [
-    { handle: "claude2", online: true },
-    { handle: "smoke-container-agent", online: true },
-  ];
-
-  assert.deepEqual(peersMinusSupervised(peers, [live()]), [
-    { handle: "claude2", online: true },
-  ]);
+test("no peers filter survives anywhere in the page", () => {
+  assert.doesNotMatch(
+    LOGIC,
+    /peersMinusSupervised/,
+    "the retired filter is still defined in logic.js",
+  );
+  assert.doesNotMatch(
+    APP,
+    /peersMinusSupervised/,
+    "app.js still imports or calls the retired filter",
+  );
 });
 
 /**
- * ⚠️ THE CONTROL, and the test above cannot fail without it: a filter that
- * returned `[]` for everything would satisfy it perfectly.
+ * ⚠️ THE CONTROL FOR THE ABSENCE ASSERT ABOVE. It proves both files were read
+ * and that a real export name IS found in them, so the two `doesNotMatch`
+ * calls cannot be passing on an empty string or a misspelling.
  */
-test("a peer that is nobody's child is kept", () => {
-  const peers = [{ handle: "claude2", online: true }];
-
-  assert.deepEqual(peersMinusSupervised(peers, [live()]), peers);
-  assert.deepEqual(peersMinusSupervised(peers, []), peers);
-  assert.deepEqual(peersMinusSupervised(peers, null), peers);
+test("the absence assert reads real files holding a real export", () => {
+  assert.match(LOGIC, /export function supervisedChildHandles\(/);
+  assert.match(APP, /supervisedChildHandles|childOnline/);
 });
 
 /**
- * 🛑 THE SUPERVISOR HANDLE IS NOT A PEER AND MUST NOT BE FILTERED ON. It never
- * registers on the bus, so matching it would be dead code that silently became
- * wrong the day a supervisor did register.
+ * 🛑 THE EXPORT OUTLIVES ITS CALLERS ON PURPOSE, AND THIS IS THE TEST THAT
+ * SAYS SO. Both production callers went with the filter and the peers
+ * section's signature projection. Slice 2b's row discriminator needs exactly
+ * this question answered, and re-deriving it there would be a second copy.
+ *
+ * ⚠️ IF SLICE 2b IS ABANDONED, DELETE THE FUNCTION AND THIS TEST TOGETHER.
+ * A kept export with no stated reader is how dead code becomes permanent.
  */
-test("the supervisor handle is not used as a filter key", () => {
-  const peers = [{ handle: "smoke-container", online: true }];
+test("supervisedChildHandles is still exported, with its reason recorded", () => {
+  assert.match(LOGIC, /export function supervisedChildHandles\(/);
+  assert.equal(
+    LOGIC.match(/supervisedChildHandles\(/g)?.length,
+    1,
+    "a production caller came back — update this test's reason or drop it",
+  );
+});
 
-  assert.deepEqual(peersMinusSupervised(peers, [live()]), peers);
+/**
+ * 🛑 THE ROUTE'S `child.handle` IS LOAD-BEARING AND NOTHING ELSE SAYS SO.
+ * `state.agents` is `/api/agents/live`'s body with no mapping, and
+ * `paintAgentDots` reads `child.handle` straight off it to find the row whose
+ * online dot it repaints. Drop that field as a duplicate of `handle` and the
+ * `typeof` guard skips every agent, so the dot silently stops updating —
+ * no error and no console warning.
+ *
+ * ⚠️ `agentRow`'s `childHandle` DOES NOT COVER THIS. `agentsSection` maps
+ * through `agentRow`; `paintAgentDots` does not.
+ */
+test("paintAgentDots reads the child handle the live route actually sends", () => {
+  assert.match(
+    APP,
+    /const child = agent\?\.child\?\.handle;/,
+    "paintAgentDots no longer reads child.handle — check the route still sends it",
+  );
+  assert.match(
+    APP,
+    /state\.agents = data\.agents \?\? \[\];/,
+    "the live payload is mapped now, so this pin no longer proves anything",
+  );
 });
 
 /**
