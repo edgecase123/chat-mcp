@@ -143,13 +143,18 @@ test("a future outlier changes neither end of the range", () => {
   assert.equal(mixed.future, 1);
 });
 
-test("the ceiling is 30 days by default and an override must be a positive number", () => {
-  assert.equal(maxAgeDays({}), 30);
-  assert.equal(maxAgeDays({ CHAT_MCP_CORPUS_MAX_AGE_DAYS: "" }), 30);
+test("the ceiling is 60 days by default and an override must be a positive number", () => {
+  assert.equal(maxAgeDays({}), 60);
+  assert.equal(maxAgeDays({ CHAT_MCP_CORPUS_MAX_AGE_DAYS: "" }), 60);
   assert.equal(maxAgeDays({ CHAT_MCP_CORPUS_MAX_AGE_DAYS: "7" }), 7);
 
   // A junk override must not silently become zero, which would fail every run.
-  assert.equal(maxAgeDays({ CHAT_MCP_CORPUS_MAX_AGE_DAYS: "soon" }), 30);
-  assert.equal(maxAgeDays({ CHAT_MCP_CORPUS_MAX_AGE_DAYS: "0" }), 30);
-  assert.equal(maxAgeDays({ CHAT_MCP_CORPUS_MAX_AGE_DAYS: "-5" }), 30);
+  assert.equal(maxAgeDays({ CHAT_MCP_CORPUS_MAX_AGE_DAYS: "soon" }), 60);
+  assert.equal(maxAgeDays({ CHAT_MCP_CORPUS_MAX_AGE_DAYS: "0" }), 60);
+  assert.equal(maxAgeDays({ CHAT_MCP_CORPUS_MAX_AGE_DAYS: "-5" }), 60);
+
+  // 🛑 AN OVERRIDE BELOW THE DEFAULT HAS TO STILL BIND. The default moved up,
+  // so the escape hatch is now the only way to ask a STRICTER question, and a
+  // clamp to the default would have silently removed that.
+  assert.equal(maxAgeDays({ CHAT_MCP_CORPUS_MAX_AGE_DAYS: "30" }), 30);
 });

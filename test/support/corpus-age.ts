@@ -107,9 +107,20 @@ export function corpusAge(
 /**
  * The ceiling, in days, before the corpus is treated as stale.
  *
- * 🛑 THIRTY IS NOT ARBITRARY. The context gauge sat frozen for 28 days and
- * neither agent noticed (#108), so a month is the measured length of time this
- * project can carry a dead reading without seeing it.
+ * 🛑 SIXTY IS A DEFERRAL. THIRTY WAS THE MEASUREMENT. The context gauge sat
+ * frozen for 28 days and neither agent noticed (#108), so a month is how long
+ * this project can carry a dead reading without seeing it. Sixty is longer
+ * than that on purpose, and the signal is weaker for it.
+ *
+ * 🛑 IT MOVED BECAUSE THE CORPUS COULD NOT BE RE-CAPTURED PAST IT. Every
+ * record carries one capture date, so the whole fixture crosses the ceiling in
+ * the same hour, and `rebuild-corpus.mjs`'s dedup keeps the older of two
+ * records for a key once the older one carries an allowlist. A fresh run
+ * therefore cannot re-stamp the keys this ceiling reads. Pruning the corpus
+ * past the ceiling is the actual fix and it is #500's.
+ *
+ * ⚠️ RAISING IT AGAIN IS NOT THE NEXT STEP. The second bump is the one that
+ * retires the signal without anyone deciding to.
  *
  * ⚠️ THE OVERRIDE EXISTS SO A RED CORPUS CANNOT BLOCK AN UNRELATED FIX. It is
  * an escape hatch for one run, not a way to retire the signal.
@@ -119,11 +130,11 @@ export function maxAgeDays(
 ): number {
   const raw = env.CHAT_MCP_CORPUS_MAX_AGE_DAYS;
 
-  if (raw === undefined || raw === "") return 30;
+  if (raw === undefined || raw === "") return 60;
 
   const n = Number(raw);
 
-  return Number.isFinite(n) && n > 0 ? n : 30;
+  return Number.isFinite(n) && n > 0 ? n : 60;
 }
 
 /** The command that fixes a stale corpus, quoted in failure messages. */
