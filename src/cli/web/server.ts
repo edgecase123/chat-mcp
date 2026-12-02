@@ -1071,6 +1071,37 @@ export function reportsContextOf(
   return stored === undefined ? null : reportsContextFor(stored.vendor);
 }
 
+/**
+ * The vendor a peer row is labelled with, or `null` when neither source knows
+ * (#482 slice 2b).
+ *
+ * 🛑 THE DECLARED VALUE WINS. `agents.json` is what an operator TYPED;
+ * `metadata.vendor` is what the shim INFERRED from one environment variable. A
+ * statement outranks an inference, and detection winning would relabel a
+ * registration the operator can still read in the Registrations panel — the
+ * same agent named two ways in two panels of one dashboard.
+ *
+ * 🛑 RESOLVED SERVER-SIDE FOR `reportsContextOf`'s REASON, not for tidiness:
+ * `agents.json` lives under `stateDir()` and the browser cannot read it.
+ *
+ * ⚠️ `null` IS A THIRD ANSWER, NOT A DEFAULT VENDOR. An undetected CLI with no
+ * registration is the ordinary case for cursor and codex today, and a
+ * confident wrong label is worse than an admitted gap.
+ *
+ * Exported for its own test, as `reportsContextOf` is.
+ */
+export function vendorOf(
+  config: RegistrationConfig,
+  agent: Pick<dao.Agent, "handle" | "metadata">,
+): string | null {
+  const declared = config.agents[agent.handle]?.vendor;
+  if (typeof declared === "string" && declared.length > 0) return declared;
+
+  const detected = agent.metadata.vendor;
+
+  return typeof detected === "string" && detected.length > 0 ? detected : null;
+}
+
 function handleWhoami(res: ServerResponse, ctx: RouteContext): void {
   const me = dao.getAgent(ctx.db, ctx.handle);
   const peers = dao
@@ -1114,6 +1145,10 @@ function handleWhoami(res: ServerResponse, ctx: RouteContext): void {
       // #371 — which of the two blank-gauge causes this peer has, or null when
       // its vendor is unknown. `gaugeDisplay` owns the wording.
       reports_context: reportsContextOf(registrations, a.handle),
+      // #482 slice 2b — which CLI this peer is, for the sidebar row's label.
+      // AFTER the spread on purpose: `vendorOf` resolves two sources and the
+      // raw `metadata.vendor` inside the spread is only one of them.
+      vendor: vendorOf(registrations, a),
       context_ramp: contextRampFor(ctx.db, a.handle),
       // #135 unit 4 — the SET surface needs the number it is editing and the
       // layer it came from. Resolved here for the same reason as the ramp:
@@ -1760,6 +1795,13 @@ async function handleLiveAgents(
                 // #371 — the same three-state field the peer rows carry, so
                 // one `gaugeDisplay` serves both row shapes.
                 reports_context: reportsContextOf(registrations, child.handle),
+                // #482 slice 2b — on BOTH payloads for `reports_context`'s
+                // reason. One supervised agent owns a Peers row AND an Agents
+                // row, so a field on whoami alone labels one and blanks the
+                // other. Under `child` because the DETECTED half lives on the
+                // child's own row; the declared half resolves the same either
+                // way, since this row is looked up by the supervisor's handle.
+                vendor: vendorOf(registrations, child),
                 context_ramp: contextRampFor(ctx.db, child.handle),
                 // #135 slice 4c — the gate control sits on THIS row, so the
                 // number it edits and the layer it came from are resolved

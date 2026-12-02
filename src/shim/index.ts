@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { openDb, type Db } from "../storage/db.js";
 import { NotifyBus } from "../notify/bus.js";
 import * as dao from "../storage/dao.js";
+import { vendorForFramework } from "../adapters/index.js";
 import { packageVersion } from "../util/version.js";
 import { installWhoami } from "./tools/whoami.js";
 import { installRegister } from "./tools/register.js";
@@ -215,7 +216,12 @@ export function shimContextFor(opts: ShimContextOptions): ShimContext {
     pid: process.pid,
     session_id,
     display_name: opts.handle,
-    metadata: { kind: "agent" },
+    // `vendor` is WHICH CLI is running this shim, for the dashboard's peer
+    // rows (#482). Null when detection is inconclusive, never a guess.
+    metadata: {
+      kind: "agent",
+      vendor: vendorForFramework(opts.adapterStatus.framework),
+    },
     force: opts.force,
   });
 

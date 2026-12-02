@@ -1520,6 +1520,14 @@ export function agentRow(agent) {
     // agent renders as a nameless row for that window.
     label: agent.child?.handle ?? agent.handle,
     gauge: gaugeDisplay(agent.child),
+    // #482 slice 2b — which CLI this agent runs, resolved server-side like the
+    // gauge's own three-state field. Null with no child: the DETECTED half
+    // lives on the child's agent row, so there is nothing to read.
+    //
+    // ⚠️ NULL HERE IS NOT WHAT SUPPRESSES THE CHIP. `vendorDisplay(null)`
+    // returns "(unknown)". A childless row shows no chip because `app.js`
+    // takes the `agent__head` branch and never calls `sidebarItem` at all.
+    vendor: agent.child?.vendor ?? null,
     // #135 slice 4c — the CHILD's gate, resolved server-side. Null with no
     // child: there is no agent to gate, and inventing a number here would put
     // a second copy of the three-layer default in the browser.
@@ -2325,6 +2333,41 @@ const MODE_WITHHELD = "(needs admin)";
 const FORM_MODES = ["host", "docker"];
 
 /**
+ * What a row says when neither source names a vendor.
+ *
+ * 🛑 ONE SPELLING, BECAUSE TWO PANELS RENDER IT. The Registrations table and
+ * the Peers sidebar would otherwise be free to drift into "(unknown)" and
+ * "unknown" on one screen.
+ */
+const VENDOR_UNKNOWN = "(unknown)";
+
+/**
+ * The vendor chip for one Peers row (#482 slice 2b).
+ *
+ * 🛑 `known` IS NOT DERIVABLE FROM `text`. The caller styles the admitted gap
+ * fainter than a real vendor, and comparing the text back to the fallback
+ * literal would be the second copy this file's `VENDOR_UNKNOWN` exists to
+ * prevent.
+ *
+ * ⚠️ THE UNKNOWN CASE IS TODAY'S COMMON CASE. `detectFramework()` answers only
+ * `claude-code`, so every unregistered cursor or codex peer lands here.
+ *
+ * @param {string|null|undefined} vendor as `/api/whoami` resolved it
+ * @returns {{text: string, title: string, known: boolean}}
+ */
+export function vendorDisplay(vendor) {
+  const named = typeof vendor === "string" && vendor.length > 0;
+
+  return {
+    text: named ? vendor : VENDOR_UNKNOWN,
+    title: named
+      ? `This peer is running ${vendor}`
+      : "Which CLI this peer runs is unknown — it is not registered and its shim could not detect one",
+    known: named,
+  };
+}
+
+/**
  * One row per registered handle, ordered by handle.
  *
  * 🛑 AN ABSENT `mode` RENDERS AS WITHHELD, NEVER AS EITHER MODE.
@@ -2349,7 +2392,7 @@ export function registrationRows(payload, capabilities = []) {
 
       return {
         handle,
-        vendor: agents[handle]?.vendor ?? "(unknown)",
+        vendor: agents[handle]?.vendor ?? VENDOR_UNKNOWN,
         mode: MODE_LABELS[stored] ?? MODE_WITHHELD,
         // The raw value, for the form the row populates. Null when withheld,
         // so nothing downstream can read the label back as a mode.
