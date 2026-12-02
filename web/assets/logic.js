@@ -1584,6 +1584,12 @@ export function gateTargetFor(handle, { agents = [], peers = [] } = {}) {
  * 🛑 CHILDREN ONLY, NEVER THE SUPERVISOR HANDLE. A supervisor never registers
  * on the bus, so including it would be a filter key that matches nothing today
  * and silently starts matching a real peer the day one does register.
+ *
+ * 🛑 NOTHING IN THE PAGE CALLS THIS, AND THAT IS DELIBERATE (#482). Its two
+ * callers were the retired peers filter and the peers section's signature
+ * projection. It is kept because "which handles are supervised" is exactly the
+ * question slice 2b's row discriminator has to ask, and re-deriving it there
+ * would be a second copy of this one.
  */
 export function supervisedChildHandles(agents) {
   if (!Array.isArray(agents)) return [];
@@ -1613,25 +1619,6 @@ export function childOnline(peers, childHandle) {
   return peers.some(
     (peer) => peer?.handle === childHandle && peer?.online === true,
   );
-}
-
-/**
- * The peers list with supervised children removed (#374).
- *
- * 🛑 THE CHILD IS A REAL PEER, WHICH IS WHY IT WAS DRAWN TWICE. `listAgents`
- * returns it like any other registration, so the Peers section drew a second
- * row for an agent the Agents section had already drawn — under a different
- * handle, with nothing on screen saying they were one agent.
- *
- * ⚠️ THE AGENTS ROW IS THE ONE THAT SURVIVES, not the peer row. Only it can
- * carry Stop, Stop now and the #135 context gate.
- */
-export function peersMinusSupervised(peers, agents) {
-  if (!Array.isArray(peers)) return peers;
-
-  const supervised = new Set(supervisedChildHandles(agents));
-
-  return peers.filter((peer) => !supervised.has(peer?.handle));
 }
 
 /**
@@ -2649,14 +2636,14 @@ export const SIDEBAR_SECTIONS = [
   },
   {
     key: "peers",
-    // 🛑 `agents` IS AN INPUT BECAUSE #374 FILTERS BY IT. The section hides
-    // every supervised child, so a child appearing or exiting changes what
-    // this section renders while `state.peers` is byte-identical.
-    inputs: ["peers", "currentTarget", "activity", "openMenuFor", "agents"],
-    // 🛑 PROJECTED TO THE CHILD HANDLES ALONE. Signing the whole payload would
-    // rebuild the peers section on every gauge tick, which is the churn #399
-    // existed to stop.
-    project: { agents: supervisedChildHandles },
+    // 🛑 `agents` IS NOT AN INPUT, SINCE #482 RETIRED THE FILTER. The section
+    // no longer hides supervised children, so nothing it renders depends on
+    // the agents payload and a gauge tick cannot rebuild it.
+    //
+    // ⚠️ A CHILD JOINING OR LEAVING STILL REBUILDS IT, through `peers`. The
+    // child is a real registration, so `state.peers` is what moves — which is
+    // why dropping `agents` loses no rebuild trigger.
+    inputs: ["peers", "currentTarget", "activity", "openMenuFor"],
   },
   { key: "rooms", inputs: ["rooms", "currentTarget", "openMenuFor"] },
   { key: "discover", inputs: ["discoverRooms"] },

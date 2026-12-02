@@ -365,9 +365,10 @@ test("🛑 a PEER row resolves from state.peers, with the same field names", () 
 });
 
 /**
- * 🛑 A SUPERVISED CHILD IS IN BOTH LISTS. `peersMinusSupervised` hides it from
- * the peers SECTION, but `state.peers` still holds it. Searching peers first
- * would answer with a row the operator did not click.
+ * 🛑 A SUPERVISED CHILD IS IN BOTH LISTS, and since #482 it is drawn in both
+ * SECTIONS too. `state.peers` has always held it; the filter that used to hide
+ * its peers row is retired. Searching peers first would answer with the row
+ * that cannot carry Stop or the #135 gate control.
  */
 test("🛑 a handle in BOTH lists resolves as the agent row", () => {
   const alsoAPeer = { ...PEER_ROW, handle: "sup-a-agent", context_gate: 99 };
