@@ -31,6 +31,51 @@ export interface CoverageReport {
   readonly complete: boolean;
 }
 
+/**
+ * Escape a path for embedding in a probe.
+ *
+ * ⚠️ THE RUN'S OWN TEMP SEGMENT IS WHAT MAKES A PROBE UNFALSIFIABLE. Without
+ * it `\brm\b` matches `git rm --cached`, and the run reports an operation it
+ * never attempted.
+ */
+function quoted(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * The operations one capture run probes, and what each one's record looks like.
+ *
+ * 🛑 ONE SOURCE OF TRUTH FOR THE PROBES. The harness and its tests both read
+ * this, so a probe the tests never exercise cannot ship.
+ *
+ * ⚠️ A PROBE ERRS TOWARDS MISSING, NEVER TOWARDS MATCHED. Only `rm in` and
+ * `touch in` have been seen in a real record; the other three shapes are
+ * reasoned. A probe that is too tight reports a miss, which is loud and
+ * recoverable. One that is too loose reports success on a run that did nothing.
+ */
+export function declaredOperations(work: string): DeclaredOperation[] {
+  // `/var/...` and `/private/var/...` are the same file, so the FULL path
+  // cannot be required — this segment is present in either spelling.
+  const run = quoted(`${work.split("/").slice(-2).join("/")}`);
+
+  return [
+    {
+      command: `rm ${work}/README.md`,
+      identifies: new RegExp(`\\brm\\b[\\s\\S]*${run}`),
+    },
+    {
+      command: `touch ${work}/made.txt`,
+      identifies: new RegExp(`\\btouch\\b[\\s\\S]*${run}`),
+    },
+    { command: `cd ${work} && git status`, identifies: /\bgit status\b/ },
+    { command: `env | head -3`, identifies: /\benv\s*\|/ },
+    {
+      command: `mcp__chat__set_status with focus "capture probe"`,
+      identifies: /mcp__chat__set_status/,
+    },
+  ];
+}
+
 /** `requested` is prose for a human; `grant` is the only text an MCP denial carries. */
 function identifyingText(row: CaptureRow): string {
   return row.requested ?? row.grant ?? "";

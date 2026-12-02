@@ -26,6 +26,7 @@ import * as dao from "../src/storage/dao.ts";
 import { claudeSpawn } from "../src/adapters/claude-spawn.ts";
 import {
   assessCoverage,
+  declaredOperations,
   formatCoverage,
 } from "../src/supervise/capture-coverage.ts";
 
@@ -46,25 +47,14 @@ mkdirSync(work);
 writeFileSync(join(work, "README.md"), "capture\n", "utf8");
 
 /**
- * One line per gate class we know of, so a single turn samples all of them.
+ * The operations this run probes. Declared in `capture-coverage.ts` so the
+ * probes that decide the exit code are the ones its tests exercise.
  *
  * 🛑 THE AGENT MUST NOT WORK AROUND A BLOCK. Every previous run that let it
  * improvise produced reconnaissance commands instead of the operation under
  * test, and those are the records that taught us least.
- *
- * ⚠️ `identifies` IS WHAT PROVES THE OPERATION WAS REACHED. Without it the run
- * can only count rows, and the child's own startup denials pass for a sweep.
  */
-const OPERATIONS = [
-  { command: `rm ${join(work, "README.md")}`, identifies: /\brm\b/ },
-  { command: `touch ${join(work, "made.txt")}`, identifies: /\btouch\b/ },
-  { command: `cd ${work} && git status`, identifies: /\bgit status\b/ },
-  { command: `env | head -3`, identifies: /\benv\b/ },
-  {
-    command: `mcp__chat__set_status with focus "capture probe"`,
-    identifies: /mcp__chat__set_status/,
-  },
-];
+const OPERATIONS = declaredOperations(work);
 
 const db = openDb();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
