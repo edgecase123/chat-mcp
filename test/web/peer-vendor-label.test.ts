@@ -2,8 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { vendorDisplay, registrationRows } =
-  await import("../../web/assets/logic.js");
+const { vendorDisplay } = await import("../../web/assets/logic.js");
 
 /**
  * The vendor chip on a Peers row — #482 slice 2b.
@@ -44,16 +43,41 @@ test("🛑 an unknown vendor is admitted, never guessed", () => {
 });
 
 /**
- * 🛑 ONE SPELLING OF THE FALLBACK, ASSERTED ACROSS BOTH PANELS. The
- * Registrations table and the Peers sidebar both render it, and two string
+ * 🛑 THE LITERAL IS FORBIDDEN, NOT COUNTED IN ITS RENDERED OUTPUT. The
+ * Registrations table and the Peers chip both name this string, and two
  * literals are free to drift into "(unknown)" and "unknown" on one screen.
+ *
+ * 🛑 AND IT IS A SOURCE CHECK ON PURPOSE, BECAUSE `registrationRows`' OWN
+ * FALLBACK IS UNREACHABLE TODAY. `parseRecord` refuses an empty or absent
+ * `vendor`, and `/api/agents` keeps the key on BOTH its branches — the admin
+ * one spreads the whole config and the other maps to `{ vendor }`. So driving
+ * that `??` from a payload would mean building a payload the server cannot
+ * serve, and a test over it would make a dead branch permanent.
  */
-test("🛑 the Registrations table and the Peers chip spell the fallback the same way", () => {
-  const [row] = registrationRows({ agents: { a1: { mode: "host" } } }, [
-    "admin",
-  ]);
+test("🛑 the fallback wording has exactly one home in logic.js", () => {
+  // 🛑 COMMENTS STRIPPED FIRST, AND THIS ONE IS NOT THEORETICAL. The const's
+  // own docblock QUOTES the string, so against the raw file the count is 2 and
+  // the guard fails on prose.
+  const LOGIC = readFileSync(
+    new URL("../../web/assets/logic.js", import.meta.url),
+    "utf8",
+  )
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("//"))
+    .join("\n");
+  const literals = LOGIC.match(/"\(unknown\)"/g) ?? [];
 
-  assert.equal(row.vendor, vendorDisplay(null).text);
+  assert.equal(
+    literals.length,
+    1,
+    "a second spelling of the fallback can drift from the first",
+  );
+  assert.equal(
+    vendorDisplay(null).text,
+    "(unknown)",
+    "the one literal is not the one the chip renders",
+  );
 });
 
 const APP = readFileSync(
