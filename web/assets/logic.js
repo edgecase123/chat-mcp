@@ -1522,8 +1522,11 @@ export function agentRow(agent) {
     gauge: gaugeDisplay(agent.child),
     // #482 slice 2b — which CLI this agent runs, resolved server-side like the
     // gauge's own three-state field. Null with no child: the DETECTED half
-    // lives on the child's agent row, so there is nothing to read and a
-    // childless row renders no chip rather than an invented one.
+    // lives on the child's agent row, so there is nothing to read.
+    //
+    // ⚠️ NULL HERE IS NOT WHAT SUPPRESSES THE CHIP. `vendorDisplay(null)`
+    // returns "(unknown)". A childless row shows no chip because `app.js`
+    // takes the `agent__head` branch and never calls `sidebarItem` at all.
     vendor: agent.child?.vendor ?? null,
     // #135 slice 4c — the CHILD's gate, resolved server-side. Null with no
     // child: there is no agent to gate, and inventing a number here would put

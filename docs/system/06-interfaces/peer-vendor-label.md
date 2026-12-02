@@ -85,9 +85,12 @@ on the child's own agent row. The declared half resolves the same either way:
 that row is looked up by the supervisor's handle, which is the key
 `agents.json` uses.
 
-⚠️ **A childless supervisor reports `null`.** There is no child row, so there is
-no detected vendor to read, and the row renders no chip rather than an invented
-one.
+⚠️ **A childless supervisor reports `null`**, because the detected half lives on
+the child's agent row and there is no such row to read.
+
+That `null` is **not** what suppresses the chip — `vendorDisplay(null)` returns
+`(unknown)`. A childless row shows no chip because `app.js` renders it through
+the `agent__head` branch, which never calls `sidebarItem`.
 
 ## Why `(unknown)` is a real answer
 
