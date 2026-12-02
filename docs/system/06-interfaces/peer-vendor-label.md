@@ -7,6 +7,7 @@ covers:
   - src/adapters/index.ts
   - src/cli/web/server.ts
   - web/assets/logic.js
+  - web/assets/app.js
 ---
 
 # Which CLI a peer is running
@@ -62,6 +63,32 @@ agent restarts.
 it.** The shim is the only authority here; a caller naming its own vendor would
 be self-declaring one.
 
+## Both payloads carry it, because one agent owns two rows
+
+A supervised agent appears in the **Peers** sidebar _and_ in the **Agents**
+section — lee ruled in #482 that it gets a row in both. So the field is on both
+payloads:
+
+| payload            | handler            | the row it feeds   |
+| ------------------ | ------------------ | ------------------ |
+| `/api/whoami`      | `handleWhoami`     | the Peers sidebar  |
+| `/api/agents/live` | `handleLiveAgents` | the Agents section |
+
+🛑 **On `/api/whoami` alone, one of that agent's two rows carries a chip and the
+other carries nothing.** That is the divergence lee's ruling of 2026-11-21
+forbids — _"i'd like the dockerized agents to look like other agents like
+yourselves look in the web ui"_. `reports_context` is on both payloads for the
+same reason.
+
+On `/api/agents/live` it sits under `child`, because the **detected** half lives
+on the child's own agent row. The declared half resolves the same either way:
+that row is looked up by the supervisor's handle, which is the key
+`agents.json` uses.
+
+⚠️ **A childless supervisor reports `null`.** There is no child row, so there is
+no detected vendor to read, and the row renders no chip rather than an invented
+one.
+
 ## Why `(unknown)` is a real answer
 
 `detectFramework()` reads one environment variable, `CLAUDECODE`, so it answers
@@ -88,13 +115,14 @@ the Registrations table renders it as well.
 
 ## Source files
 
-| File                         | Role                                                    |
-| ---------------------------- | ------------------------------------------------------- |
-| `src/shim/index.ts`          | writes the detected vendor into the agent row at boot   |
-| `src/shim/tools/register.ts` | re-asserts it, so a `register` call cannot wipe it      |
-| `src/adapters/index.ts`      | `vendorForFramework` — framework name to vendor         |
-| `src/cli/web/server.ts`      | `vendorOf` — declared beats detected, per peer          |
-| `web/assets/logic.js`        | `vendorDisplay` — the label and the `(unknown)` wording |
+| File                         | Role                                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------- |
+| `src/shim/index.ts`          | writes the detected vendor into the agent row at boot                                             |
+| `src/shim/tools/register.ts` | re-asserts it, so a `register` call cannot wipe it                                                |
+| `src/adapters/index.ts`      | `vendorForFramework` — framework name to vendor                                                   |
+| `src/cli/web/server.ts`      | `vendorOf` — declared beats detected, per peer                                                    |
+| `web/assets/logic.js`        | `vendorDisplay` — the label and the `(unknown)` wording; `agentRow` carries it onto an Agents row |
+| `web/assets/app.js`          | `vendorChip`, and the two sections that pass a vendor to `sidebarItem`                            |
 
 ## Related docs
 

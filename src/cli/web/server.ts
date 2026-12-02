@@ -1795,6 +1795,13 @@ async function handleLiveAgents(
                 // #371 — the same three-state field the peer rows carry, so
                 // one `gaugeDisplay` serves both row shapes.
                 reports_context: reportsContextOf(registrations, child.handle),
+                // #482 slice 2b — on BOTH payloads for `reports_context`'s
+                // reason. One supervised agent owns a Peers row AND an Agents
+                // row, so a field on whoami alone labels one and blanks the
+                // other. Under `child` because the DETECTED half lives on the
+                // child's own row; the declared half resolves the same either
+                // way, since this row is looked up by the supervisor's handle.
+                vendor: vendorOf(registrations, child),
                 context_ramp: contextRampFor(ctx.db, child.handle),
                 // #135 slice 4c — the gate control sits on THIS row, so the
                 // number it edits and the layer it came from are resolved

@@ -1520,6 +1520,11 @@ export function agentRow(agent) {
     // agent renders as a nameless row for that window.
     label: agent.child?.handle ?? agent.handle,
     gauge: gaugeDisplay(agent.child),
+    // #482 slice 2b — which CLI this agent runs, resolved server-side like the
+    // gauge's own three-state field. Null with no child: the DETECTED half
+    // lives on the child's agent row, so there is nothing to read and a
+    // childless row renders no chip rather than an invented one.
+    vendor: agent.child?.vendor ?? null,
     // #135 slice 4c — the CHILD's gate, resolved server-side. Null with no
     // child: there is no agent to gate, and inventing a number here would put
     // a second copy of the three-layer default in the browser.

@@ -757,6 +757,10 @@ function agentsSection() {
                   active: state.currentTarget === a.childHandle,
                   kind: "peer",
                   gauge: a.gauge,
+                  // 🛑 THE SAME CHIP AS A PEER ROW, on lee's ruling quoted
+                  // above. This agent also owns a Peers row, and labelling one
+                  // of the two is the divergence that ruling forbids.
+                  vendor: vendorDisplay(a.vendor),
                 }),
             // #415 slice 2 — THE DEFAULT BUTTON COMES FIRST, and which one that
             // is arrives already resolved as `defaultStopMode`. The labels and

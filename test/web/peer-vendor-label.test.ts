@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 
-const { vendorDisplay } = await import("../../web/assets/logic.js");
+const { vendorDisplay, agentRow } = await import("../../web/assets/logic.js");
 
 /**
  * The vendor chip on a Peers row — #482 slice 2b.
@@ -54,23 +54,38 @@ test("🛑 an unknown vendor is admitted, never guessed", () => {
  * that `??` from a payload would mean building a payload the server cannot
  * serve, and a test over it would make a dead branch permanent.
  */
-test("🛑 the fallback wording has exactly one home in logic.js", () => {
-  // 🛑 COMMENTS STRIPPED FIRST, AND THIS ONE IS NOT THEORETICAL. The const's
-  // own docblock QUOTES the string, so against the raw file the count is 2 and
+test("🛑 the fallback wording has exactly one home across web/assets", () => {
+  // 🛑 EVERY `web/assets/*.js`, NOT JUST `logic.js`. BOTH panels that render
+  // this string render from `app.js`, so a logic.js-only read could not fail
+  // for the drift this guard exists to catch. claude1's 🟡 on PR 503.
+  //
+  // 🛑 COMMENTS STRIPPED FIRST, AND THAT IS NOT THEORETICAL. The const's own
+  // docblock QUOTES the string, so against the raw files the count is 2 and
   // the guard fails on prose.
-  const LOGIC = readFileSync(
-    new URL("../../web/assets/logic.js", import.meta.url),
-    "utf8",
-  )
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .split("\n")
-    .filter((line) => !line.trimStart().startsWith("//"))
-    .join("\n");
-  const literals = LOGIC.match(/"\(unknown\)"/g) ?? [];
+  const dir = new URL("../../web/assets/", import.meta.url);
+  const sources = readdirSync(dir)
+    .filter((f) => f.endsWith(".js"))
+    .sort();
 
-  assert.equal(
-    literals.length,
-    1,
+  assert.ok(
+    sources.includes("logic.js") && sources.includes("app.js"),
+    `the glob found ${sources.length} files and missed one of the two that matter: ${sources.join(", ")}`,
+  );
+
+  const literals = sources.flatMap(
+    (file) =>
+      readFileSync(new URL(file, dir), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .split("\n")
+        .filter((line) => !line.trimStart().startsWith("//"))
+        .join("\n")
+        .match(/"\(unknown\)"/g)
+        ?.map(() => file) ?? [],
+  );
+
+  assert.deepEqual(
+    literals,
+    ["logic.js"],
     "a second spelling of the fallback can drift from the first",
   );
   assert.equal(
@@ -141,6 +156,48 @@ test("sidebarItem renders the vendor chip it is given", () => {
     /vendorChip\(vendor\)/,
     "sidebarItem takes a vendor and renders nothing with it",
   );
+});
+
+/**
+ * 🛑 THE SAME AGENT OWNS TWO ROWS, AND THIS IS THE TEST WHOSE ABSENCE LET A 🔴
+ * THROUGH. `peersSection` renders every peer INCLUDING supervised children,
+ * and `agentsSection` renders those children again. A chip on one row shape
+ * and not the other is the divergence lee's 2026-11-21 ruling forbids:
+ * *"i'd like the dockerized agents to look like other agents like yourselves
+ * look in the web ui"*.
+ *
+ * Raised by claude1 reviewing PR 503. The peers test alone passed throughout.
+ */
+test("🛑 agentsSection labels its row too, so one agent is not named twice over", () => {
+  const body = bodyOf("agentsSection");
+
+  assert.match(
+    body,
+    /vendor:\s*vendorDisplay\(a\.vendor\)/,
+    "the Agents row gets no vendor, so a supervised agent is labelled in Peers and blank here",
+  );
+});
+
+test("agentRow carries the child's vendor onto the row object", () => {
+  const shown = agentRow({
+    handle: "sup",
+    child: { handle: "sup", vendor: "cursor" },
+  });
+
+  assert.equal(
+    shown.vendor,
+    "cursor",
+    "agentRow drops the vendor, so app.js has nothing to pass",
+  );
+});
+
+/**
+ * ⚠️ A CHILDLESS SUPERVISOR HAS NO DETECTED VENDOR, because the detected half
+ * lives on the child's own agent row. `null` is the honest answer and the
+ * row renders no chip at all.
+ */
+test("⚠️ agentRow reports null for a supervisor with no child", () => {
+  assert.equal(agentRow({ handle: "sup", child: null }).vendor, null);
 });
 
 /**
