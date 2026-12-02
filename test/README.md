@@ -55,7 +55,7 @@ so read it rather than counting.
 ## 🛑 One test goes red with no code change, on purpose
 
 `test/supervise/corpus-staleness.test.ts` fails when
-`test/fixtures/captured-refusals.json` passes 30 days old.
+`test/fixtures/captured-refusals.json` passes 60 days old.
 
 That fixture is a replay of what real agent CLIs actually refused on a given
 day (#42). It can become wrong without changing a byte, because the CLI it
@@ -68,5 +68,12 @@ node --import tsx scripts/rebuild-corpus.mjs
 ```
 
 ⚠️ **To unblock an unrelated fix for one run**, raise the ceiling:
-`CHAT_MCP_CORPUS_MAX_AGE_DAYS=45 npm test`. That is an escape hatch, not a way
+`CHAT_MCP_CORPUS_MAX_AGE_DAYS=90 npm test`. That is an escape hatch, not a way
 to retire the signal.
+
+🛑 **THE 60 IS A DEFERRAL AND IT EXPIRES 2026-12-30.** It was 30, which is the
+measured number from #108. It moved because a re-capture cannot re-stamp the
+keys the ceiling reads — the dedup in `scripts/rebuild-corpus.mjs` keeps the
+older record for a key once that record carries an allowlist. **Pruning the
+corpus past the ceiling is the fix, and it is #500's.** Raising this number a
+second time retires the signal without anyone deciding to.
