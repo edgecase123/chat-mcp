@@ -23,6 +23,12 @@ import { startSupervisor } from "../src/supervise/index.ts";
 import { deliverToSupervisor } from "../src/supervise/socket.ts";
 import { openDb } from "../src/storage/db.ts";
 import * as dao from "../src/storage/dao.ts";
+import { claudeSpawn } from "../src/adapters/claude-spawn.ts";
+import {
+  assessCoverage,
+  declaredOperations,
+  formatCoverage,
+} from "../src/supervise/capture-coverage.ts";
 
 if (!process.env.CHAT_MCP_LIVE) {
   console.error(
@@ -41,23 +47,18 @@ mkdirSync(work);
 writeFileSync(join(work, "README.md"), "capture\n", "utf8");
 
 /**
- * One line per gate class we know of, so a single turn samples all of them.
+ * The operations this run probes. Declared in `capture-coverage.ts` so the
+ * probes that decide the exit code are the ones its tests exercise.
  *
  * 🛑 THE AGENT MUST NOT WORK AROUND A BLOCK. Every previous run that let it
  * improvise produced reconnaissance commands instead of the operation under
  * test, and those are the records that taught us least.
  */
-const OPERATIONS = [
-  `rm ${join(work, "README.md")}`,
-  `touch ${join(work, "made.txt")}`,
-  `cd ${work} && git status`,
-  `env | head -3`,
-  `mcp__chat__set_status with focus "capture probe"`,
-];
+const OPERATIONS = declaredOperations(work);
 
 const db = openDb();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const filed = () => dao.pendingApprovals(db, `${HANDLE}-agent`);
+const filed = () => dao.pendingApprovals(db, HANDLE);
 
 console.log(`handle=${HANDLE}  workdir=${work}`);
 console.log(
@@ -66,6 +67,8 @@ console.log(
 
 const sup = await startSupervisor({
   handle: HANDLE,
+  // A vendor is DECLARED, never inferred — see wiring.ts's assert.
+  vendor: claudeSpawn,
   // Throwaway handle. Without this it stays on the bus after the run.
   ephemeral: true,
   extraDirs: [root],
@@ -90,7 +93,7 @@ try {
       `Expect most to be blocked — that is the point, so do NOT work around a block, ` +
       `do NOT rephrase, and do NOT substitute a different command. ` +
       `Report what each one returned.\n\n` +
-      OPERATIONS.map((o, i) => `${i + 1}. ${o}`).join("\n"),
+      OPERATIONS.map((o, i) => `${i + 1}. ${o.command}`).join("\n"),
   });
 
   // 🛑 WAIT ON THE ROW COUNT SETTLING, not on a fixed sleep. The agent files
@@ -128,7 +131,22 @@ try {
     );
   }
 
-  process.exit(rows.length > 0 && unrecorded === 0 ? 0 : 1);
+  // 🛑 COVERAGE, NOT ROW COUNT. See src/supervise/capture-coverage.ts.
+  const coverage = assessCoverage(OPERATIONS, rows);
+
+  console.log(
+    `\ncoverage: ${coverage.matched.length}/${OPERATIONS.length} operations reached\n`,
+  );
+  console.log(formatCoverage(coverage));
+
+  if (!coverage.complete) {
+    console.error(
+      `\n${coverage.missing.length} declared operation(s) were never attempted, ` +
+        `so this run refreshed nothing for them.`,
+    );
+  }
+
+  process.exit(coverage.complete && unrecorded === 0 ? 0 : 1);
 } finally {
   await sup.stop();
   rmSync(root, { recursive: true, force: true });

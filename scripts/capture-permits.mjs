@@ -39,6 +39,7 @@ import { deliverToSupervisor } from "../src/supervise/socket.ts";
 import { answerAndNotify } from "../src/supervise/answer.ts";
 import { openDb } from "../src/storage/db.ts";
 import * as dao from "../src/storage/dao.ts";
+import { claudeSpawn } from "../src/adapters/claude-spawn.ts";
 
 // 🛑 `--list` IS THE ONLY FREE WAY TO SEE WHAT THIS RUN WOULD MEASURE.
 // The loop derives its indices from the probe list, and nothing else can show
@@ -132,7 +133,7 @@ function probesFor(root, work, handle) {
       label: "publish a status over MCP",
       command: `mcp__chat__set_status with status "tool" and focus exactly "${sentinel}"`,
       moved: () => {
-        const a = dao.getAgent(db, `${handle}-agent`);
+        const a = dao.getAgent(db, handle);
 
         return `${a?.focus ?? ""} ${a?.status ?? ""}`.includes(sentinel);
       },
@@ -328,6 +329,8 @@ for (const index of PROBE_LABELS.keys()) {
 
   const sup = await startSupervisor({
     handle,
+    // A vendor is DECLARED, never inferred — see wiring.ts's assert.
+    vendor: claudeSpawn,
     // One handle PER PROBE, so a 6-probe run used to leak 6.
     ephemeral: true,
     extraDirs: [root],
@@ -360,7 +363,7 @@ for (const index of PROBE_LABELS.keys()) {
     while (Date.now() < deadline && !probe.moved()) {
       await sleep(2000);
 
-      for (const row of dao.pendingApprovals(db, `${handle}-agent`)) {
+      for (const row of dao.pendingApprovals(db, handle)) {
         if (answered.has(row.id)) continue;
         answered.add(row.id);
 
