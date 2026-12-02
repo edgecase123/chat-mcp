@@ -41,7 +41,6 @@ import {
   claimsPanelEmpty,
   agentRow,
   childOnline,
-  peersMinusSupervised,
   agentsPanelEmpty,
   registrationRows,
   registrationsPanelEmpty,
@@ -803,16 +802,13 @@ function agentsSection() {
 function peersSection() {
   // Peers
   //
-  // 🛑 COMPUTED ONCE. `peersMinusSupervised` builds a Set per call, and the
-  // empty check and the map below both need the same answer — two calls is
-  // also two chances for them to disagree.
-  const peers = peersMinusSupervised(state.peers, state.agents);
+  // 🛑 EVERY PEER, INCLUDING SUPERVISED CHILDREN (#482). lee ruled a supervised
+  // agent gets a row here as well as in the agents section, so there is no
+  // filter left to apply and `state.peers` is the whole list.
+  const peers = state.peers;
 
   return h("div", { className: "sidebar__section" }, [
     h("div", { className: "sidebar__heading" }, ["Peers"]),
-    // 🛑 THE FILTERED LIST, NOT `state.peers`. A bus whose only peer is a
-    // supervised child would otherwise fall through to the map and render a
-    // section with a heading and no rows.
     ...(peers.length === 0
       ? [h("div", { className: "sidebar__empty" }, ["(none online)"])]
       : peers.map((p) =>
@@ -3421,43 +3417,53 @@ function armPulseFailsafe(handle) {
 }
 
 /**
- * Repaint ONE row from `state.activity`, without a render.
+ * Repaint EVERY row for a handle from `state.activity`, without a render.
  *
  * 🛑 THIS MUST NOT CALL renderSidebar(). Since #399 it would rebuild the peers
  * section, and `openMenuFor` is state-backed so a menu would be rebuilt open
  * rather than closed — but four section rebuilds a second is still the wrong
  * shape for a class toggle.
  *
+ * 🛑 A SUPERVISED AGENT HAS TWO ROWS UNDER ONE HANDLE (#482). One is in the
+ * agents section and one is in peers, and both carry `data-kind="peer"`. The
+ * agents section sorts first, so dressing only the first match left the peers
+ * row showing whatever it was last rendered with.
+ *
  * A handle with no row is normal and silent — a pulse can arrive for an agent
  * the peer list has not caught up with, or one the operator cannot see.
  */
 function paintPulse(handle) {
-  const row = el.sidebar.querySelector(
-    `.sidebar__item[data-kind="peer"][data-handle="${CSS.escape(handle)}"]`,
-  );
-  if (row === null) return;
-
+  // 🛑 BOTH RESOLVED ONCE, ABOVE THE LOOP. Each depends on the handle and not
+  // on the row, so reading them per row would invite a guard that exits the
+  // whole function from inside the iteration and abandons the rows after it.
+  //
+  // `kind` is true by construction: the selector below keys on it.
   const working = state.activity.has(handle);
-  row.classList.toggle("is-working", working);
-
-  const dot = row.querySelector(".sidebar__item-dot");
-  if (dot === null) return;
-
-  // `kind` is true by construction: the selector above matched on it.
   const title = dotTitle({ kind: "peer", working });
 
-  // 🛑 AN `end` MUST UNDO WHAT A TICK DID. Returning early on a null title
-  // would leave "Working" on the dot of an agent that stopped minutes ago, and
-  // only a full rebuild would clear it.
-  if (title === null) {
-    for (const attr of ["title", "aria-label", "role"])
-      dot.removeAttribute(attr);
-    return;
-  }
+  const rows = el.sidebar.querySelectorAll(
+    `.sidebar__item[data-kind="peer"][data-handle="${CSS.escape(handle)}"]`,
+  );
 
-  dot.setAttribute("title", title);
-  dot.setAttribute("aria-label", title);
-  dot.setAttribute("role", "img");
+  for (const row of rows) {
+    row.classList.toggle("is-working", working);
+
+    const dot = row.querySelector(".sidebar__item-dot");
+    if (dot === null) continue;
+
+    // 🛑 AN `end` MUST UNDO WHAT A TICK DID. Skipping a null title would leave
+    // "Working" on the dot of an agent that stopped minutes ago, and only a
+    // full rebuild would clear it.
+    if (title === null) {
+      for (const attr of ["title", "aria-label", "role"])
+        dot.removeAttribute(attr);
+      continue;
+    }
+
+    dot.setAttribute("title", title);
+    dot.setAttribute("aria-label", title);
+    dot.setAttribute("role", "img");
+  }
 }
 
 function connectSse() {
