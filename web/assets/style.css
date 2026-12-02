@@ -1321,6 +1321,21 @@ body {
   background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 
+/* #482 slice 2b — which CLI a peer runs. Quiet by default: it is a standing
+   property of the row, not something to act on, so it must not compete with
+   the handle or the gauge. */
+.sidebar__item-vendor {
+  flex: none;
+  font-size: 11px;
+  color: var(--fg-faint);
+}
+/* An admitted gap, fainter still, and italic for the same reason
+   `.is-unreported` is: a permanent property rather than a problem to chase. */
+.sidebar__item-vendor.is-unknown {
+  opacity: 0.55;
+  font-style: italic;
+}
+
 /* #103 — the context gauge beside a peer. A stale reading is a dash in the
    muted colour, never a number: the digits are what a reader acts on. */
 .sidebar__item-gauge {

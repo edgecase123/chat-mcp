@@ -37,6 +37,7 @@ import {
   clearConfirmText,
   clearResultText,
   gaugeDisplay,
+  vendorDisplay,
   claimRow,
   claimsPanelEmpty,
   agentRow,
@@ -819,6 +820,7 @@ function peersSection() {
             active: state.currentTarget === p.handle,
             kind: "peer",
             gauge: gaugeDisplay(p),
+            vendor: vendorDisplay(p.vendor),
           }),
         )),
   ]);
@@ -874,6 +876,27 @@ function discoverSection() {
  * The context-usage chip. ONE copy, because the peer row and the agent row
  * both show it and a second would be free to drift from `gaugeDisplay`.
  */
+/**
+ * The vendor chip beside a peer's handle (#482 slice 2b).
+ *
+ * 🛑 null MEANS NO CHIP, NOT AN UNKNOWN VENDOR. `sidebarItem` builds room rows
+ * too, and a fallback that rendered unconditionally would put "(unknown)"
+ * beside every room name. `vendorDisplay` owns the unknown WORDING; this
+ * function owns whether a chip exists at all.
+ */
+function vendorChip(vendor) {
+  return vendor === null
+    ? null
+    : h(
+        "span",
+        {
+          className: `sidebar__item-vendor${vendor.known ? "" : " is-unknown"}`,
+          title: vendor.title,
+        },
+        [vendor.text],
+      );
+}
+
 function gaugeChip(gauge) {
   // #103 — a stale reading shows a dash, never its last number. The digits
   // are what people act on, so a greyed-out 100% would repeat the 28-day
@@ -1054,6 +1077,7 @@ function sidebarItem({
   kind,
   unread = 0,
   gauge = null,
+  vendor = null,
 }) {
   const open = state.openMenuFor === target;
   // 🛑 THE KIND GATE BELONGS ON BOTH PATHS, NOT JUST THE LOOKUP. `target` is a
@@ -1086,6 +1110,7 @@ function sidebarItem({
         role: dotState === null ? null : "img",
       }),
       h("span", { className: "sidebar__item-label" }, [label]),
+      vendorChip(vendor),
       unread > 0
         ? h("span", { className: "sidebar__item-unread" }, [`(${unread})`])
         : null,

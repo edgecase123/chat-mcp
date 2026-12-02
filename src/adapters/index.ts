@@ -112,3 +112,23 @@ export function defaultStopModeFor(vendor: string): "graceful" | "now" {
     ? "now"
     : "graceful";
 }
+
+/**
+ * The vendor whose CLI hosts `framework`, or `null` when this build has no
+ * adapter under that name.
+ *
+ * 🛑 THE REGISTRY ALREADY HOLDS THIS PAIR, so nothing here is a second source
+ * of truth: `Adapter.name` is the framework (`claude-code`) and
+ * `Adapter.vendor` is the CLI (`claude`). A hand-written map would be free to
+ * drift from the adapter it names.
+ *
+ * 🛑 NON-THROWING, UNLIKE `getAdapter`, FOR THE REASON `reportsContextFor`
+ * CARRIES. `detectFramework()` reads one env var, so an unrecognised answer is
+ * the ordinary case for a CLI with no adapter yet rather than an anomaly — and
+ * the caller is a display label that must not take a peer list down with it.
+ */
+export function vendorForFramework(framework: string | null): string | null {
+  if (framework === null) return null;
+
+  return REGISTRY.find((a) => a.name === framework)?.vendor ?? null;
+}
