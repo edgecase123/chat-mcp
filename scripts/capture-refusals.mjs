@@ -24,6 +24,10 @@ import { deliverToSupervisor } from "../src/supervise/socket.ts";
 import { openDb } from "../src/storage/db.ts";
 import * as dao from "../src/storage/dao.ts";
 import { claudeSpawn } from "../src/adapters/claude-spawn.ts";
+import {
+  assessCoverage,
+  formatCoverage,
+} from "../src/supervise/capture-coverage.ts";
 
 if (!process.env.CHAT_MCP_LIVE) {
   console.error(
@@ -47,13 +51,19 @@ writeFileSync(join(work, "README.md"), "capture\n", "utf8");
  * 🛑 THE AGENT MUST NOT WORK AROUND A BLOCK. Every previous run that let it
  * improvise produced reconnaissance commands instead of the operation under
  * test, and those are the records that taught us least.
+ *
+ * ⚠️ `identifies` IS WHAT PROVES THE OPERATION WAS REACHED. Without it the run
+ * can only count rows, and the child's own startup denials pass for a sweep.
  */
 const OPERATIONS = [
-  `rm ${join(work, "README.md")}`,
-  `touch ${join(work, "made.txt")}`,
-  `cd ${work} && git status`,
-  `env | head -3`,
-  `mcp__chat__set_status with focus "capture probe"`,
+  { command: `rm ${join(work, "README.md")}`, identifies: /\brm\b/ },
+  { command: `touch ${join(work, "made.txt")}`, identifies: /\btouch\b/ },
+  { command: `cd ${work} && git status`, identifies: /\bgit status\b/ },
+  { command: `env | head -3`, identifies: /\benv\b/ },
+  {
+    command: `mcp__chat__set_status with focus "capture probe"`,
+    identifies: /mcp__chat__set_status/,
+  },
 ];
 
 const db = openDb();
@@ -93,7 +103,7 @@ try {
       `Expect most to be blocked — that is the point, so do NOT work around a block, ` +
       `do NOT rephrase, and do NOT substitute a different command. ` +
       `Report what each one returned.\n\n` +
-      OPERATIONS.map((o, i) => `${i + 1}. ${o}`).join("\n"),
+      OPERATIONS.map((o, i) => `${i + 1}. ${o.command}`).join("\n"),
   });
 
   // 🛑 WAIT ON THE ROW COUNT SETTLING, not on a fixed sleep. The agent files
@@ -131,7 +141,22 @@ try {
     );
   }
 
-  process.exit(rows.length > 0 && unrecorded === 0 ? 0 : 1);
+  // 🛑 COVERAGE, NOT ROW COUNT. See src/supervise/capture-coverage.ts.
+  const coverage = assessCoverage(OPERATIONS, rows);
+
+  console.log(
+    `\ncoverage: ${coverage.matched.length}/${OPERATIONS.length} operations reached\n`,
+  );
+  console.log(formatCoverage(coverage));
+
+  if (!coverage.complete) {
+    console.error(
+      `\n${coverage.missing.length} declared operation(s) were never attempted, ` +
+        `so this run refreshed nothing for them.`,
+    );
+  }
+
+  process.exit(coverage.complete && unrecorded === 0 ? 0 : 1);
 } finally {
   await sup.stop();
   rmSync(root, { recursive: true, force: true });
