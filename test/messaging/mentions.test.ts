@@ -206,3 +206,50 @@ test("a tag glued to the previous tag addresses only the first", () => {
   assert.equal(addressesHandle("#claude1#claude2", "claude1"), true);
   assert.equal(addressesHandle("#claude1#claude2", "claude2"), false);
 });
+
+/**
+ * 🛑 MARKDOWN EMPHASIS OPENS A TOKEN TOO, AND `**#claude1:` IS THE OPENER BOTH
+ * AGENTS USE FOR AN URGENT POST. A whitespace-only rule drops it silently: the
+ * addressee is never woken and the sender still reads `notified: 3`.
+ *
+ * Measured over the 7525 room messages on this bus. A tag preceded by `*` is a
+ * real address in every one of the 22 cases a whitespace-only rule loses.
+ * claude2 found it on the shipped module.
+ */
+test("markdown emphasis before a tag still addresses the handle", () => {
+  assert.equal(addressesHandle("**#claude1: go", "claude1"), true);
+  assert.equal(addressesHandle("🛑 **#claude1: KILL YOUR GATE", "claude1"), true);
+  assert.equal(addressesHandle("*#claude1* go", "claude1"), true);
+  assert.equal(addressesHandle("~~#claude1~~ go", "claude1"), true);
+  assert.equal(addressesHandle("_#claude1 go_", "claude1"), true);
+});
+
+/**
+ * ⚠️ ONE MARKDOWN FORM CANNOT BE HONOURED AND IT IS NOT A BUG. `_claude1__`
+ * — an underscore-wrapped tag — is indistinguishable from the legal handle
+ * `claude1_`, because `_` is in `HANDLE_RE`'s alphabet.
+ *
+ * The miss is the safe direction: a post is not delivered to `claude1`, rather
+ * than `claude1` being woken by a post naming `claude1_`. Pinned so nobody
+ * "fixes" it by dropping `_` from the stop set, which is what would create the
+ * false wake.
+ *
+ * It is also hypothetical: 0 of the 7525 live room messages precede a tag
+ * with `_`.
+ */
+test("an underscore-wrapped tag reads as a longer handle, and that is kept", () => {
+  assert.equal(addressesHandle("_#claude1_ go", "claude1"), false);
+  assert.equal(addressesHandle("_#claude1_ go", "claude1_"), true);
+});
+
+/**
+ * 🛑 AND THE PREFIXES THAT MUST STAY OUT. Every live case preceded by a
+ * backtick or a quote is somebody QUOTING a tag while addressing a third
+ * party — "`#here` is the one reserved word", "\"#here is reserved\" was
+ * pushed". 17 such pairs exist and all 17 should be dropped.
+ */
+test("a quoted or code-fenced tag addresses nobody", () => {
+  assert.equal(addressesHandle("`#here` is the one reserved word", "claude1"), false);
+  assert.equal(addressesHandle('"#here is reserved" was pushed', "claude1"), false);
+  assert.equal(addressesHandle("the rule is `#claude1:` today", "claude1"), false);
+});

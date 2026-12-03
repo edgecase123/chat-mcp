@@ -30,12 +30,25 @@ const HANDLE_CHARS = "a-z0-9_-";
  *
  * 🛑 AND THE `#` ITSELF MUST OPEN A TOKEN. A URL fragment and an issue ref
  * both carry a `#` mid-token, so `foo#claude1` is not an address — lee ruled
- * it on `#mcp` 20347. Whitespace or the start of the body, nothing else.
+ * it on `#mcp` 20347.
+ *
+ * 🛑 BUT MARKDOWN EMPHASIS OPENS A TOKEN AS MUCH AS A SPACE DOES, AND
+ * `**#claude1:` IS THE OPENER BOTH AGENTS USE FOR AN URGENT POST. A
+ * whitespace-only rule drops it in silence — nobody is woken and the sender
+ * still reads a non-zero `notified`.
+ *
+ * ⚠️ A BACKTICK AND A QUOTE ARE DELIBERATELY NOT HERE. Every live post whose
+ * tag they precede is QUOTING that tag while addressing somebody else.
  */
+const OPENERS = "\\s*_~";
+
 function tagPattern(tag: string): RegExp {
   const literal = tag.replace(RE_SYNTAX, "\\$&");
 
-  return new RegExp(`(?:^|\\s)#${literal}(?![${HANDLE_CHARS}])`, "i");
+  return new RegExp(
+    `(?:^|[${OPENERS}])#${literal}(?![${HANDLE_CHARS}])`,
+    "i",
+  );
 }
 
 /**
