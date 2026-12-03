@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -261,6 +262,94 @@ export function ensureLogDir(): string {
   chmodVerified(dir, STATE_DIR_MODE);
 
   return dir;
+}
+
+/**
+ * Where a file dropped on the web UI is saved, one directory per drop.
+ *
+ * A child of the state dir, so `assertProjectDirOutsideState`'s `stateDir()`
+ * branch already refuses an overlapping project directory — the same
+ * containment `logDir` has.
+ */
+export function uploadsDir(): string {
+  return join(stateDir(), "uploads");
+}
+
+/**
+ * 🛑 THE TOKEN IS WHAT STOPS TWO DROPS OF ONE FILENAME COLLIDING, and it is
+ * why the original filename is kept intact instead of suffixed. An agent that
+ * is handed the path sees `notes.txt`, not `notes (2).txt`.
+ *
+ * It also makes retention a directory listing rather than a name parse.
+ */
+export function newUploadToken(): string {
+  return randomBytes(UPLOAD_TOKEN_BYTES).toString("hex");
+}
+
+/**
+ * 🛑 THE FILENAME COMES FROM THE BROWSER AND IS ATTACKER-CONTROLLED TEXT.
+ *
+ * It reaches a `join`, so a traversing name would write outside the uploads
+ * dir with the server's own privileges. REFUSED, never repaired: a silently
+ * rewritten name means the path the composer shows is not the path that was
+ * asked for.
+ */
+export function uploadPathFor(token: string, name: string): string {
+  assertUploadToken(token);
+  assertUploadName(name);
+
+  return join(uploadsDir(), token, name);
+}
+
+export function ensureUploadDir(token: string): string {
+  assertUploadToken(token);
+  ensureUploadsDir();
+  const dir = join(uploadsDir(), token);
+  mkdirSync(dir, { recursive: true, mode: STATE_DIR_MODE });
+  chmodVerified(dir, STATE_DIR_MODE);
+
+  return dir;
+}
+
+export function ensureUploadsDir(): string {
+  ensureStateDir();
+  const dir = uploadsDir();
+  mkdirSync(dir, { recursive: true, mode: STATE_DIR_MODE });
+  chmodVerified(dir, STATE_DIR_MODE);
+
+  return dir;
+}
+
+/** 8 bytes of hex. Long enough that two drops in one millisecond cannot meet. */
+const UPLOAD_TOKEN_BYTES = 8;
+
+/** Pinned to `newUploadToken`'s output, and a test asserts it round-trips. */
+const UPLOAD_TOKEN_RE = new RegExp(`^[0-9a-f]{${UPLOAD_TOKEN_BYTES * 2}}$`);
+
+function assertUploadToken(token: string): void {
+  if (!UPLOAD_TOKEN_RE.test(token)) {
+    throw new Error(`Invalid upload token: ${JSON.stringify(token)}`);
+  }
+}
+
+/**
+ * 🛑 BOTH SEPARATORS, NOT JUST THE PLATFORM'S. `basename("..\\a.txt")` returns
+ * the whole string on POSIX, so a basename-only check passes a name that
+ * traverses the moment the path is read anywhere else. A NUL truncates a path
+ * in a C API, so it goes in the same class.
+ */
+const UPLOAD_NAME_SEPARATORS = /[/\\\0]/;
+
+function assertUploadName(name: string): void {
+  const bad =
+    name === "" ||
+    name === "." ||
+    name === ".." ||
+    UPLOAD_NAME_SEPARATORS.test(name);
+
+  if (bad) {
+    throw new Error(`Invalid upload name: ${JSON.stringify(name)}`);
+  }
 }
 
 export function adaptersDir(): string {
