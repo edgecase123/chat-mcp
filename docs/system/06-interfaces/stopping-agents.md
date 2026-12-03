@@ -163,6 +163,37 @@ what is running before reaching the control that stops all of it.
 - **The outcome goes through the same `stopOutcomeText()` as a single stop.**
   It already counts, and it already leads with the failures.
 
+### After a stop the PEERS row stays, and turns grey
+
+**lee's ruling of 2026-12-01: the stopped agent keeps its Peers row with a grey
+dot, and the Agents row is the one that goes.**
+
+```
+Agents   row GONE        state.agents, from /api/agents/live, empties
+Peers    row STAYS grey  state.peers, from /api/whoami, which lists offline
+                         agents too — the dot's colour IS the `online` flag
+```
+
+🛑 **A stop refetches BOTH payloads.** `state.peers` is loaded in one
+place, `fetchWhoami()`, so a stop that refreshed the Agents panel alone left
+the stopped child on its pre-stop `online: true` and drew a GREEN dot for a
+peer that cannot answer. That was #482's report.
+
+🛑 **The repaint must not sit downstream of a rejection.** `fetchLiveAgents`
+swallows its own failure; `fetchWhoami` does not. So the two go through
+`Promise.allSettled` — an awaited call, or a `Promise.all`, throws past
+`renderSidebar()` and leaves the whole pre-stop sidebar on screen, which is the
+same defect by a second route.
+
+⚠️ **Both of those are guarded by READING `app.js`, not by running it.**
+`test/web/agents-wiring.test.ts` greps the function bodies. `app.js` has zero
+exports and this repo has no jsdom, happy-dom or Vitest (#330), so **nothing
+asserts the dot's colour by execution** — the wiring is all that is covered.
+
+⚠️ **Only the browser that clicked Stop updates.** A stop emits no SSE
+event, so another open dashboard keeps the green dot until an unrelated `wake`
+arrives. #482 defers that to its own ticket.
+
 ### Where the strings are decided
 
 | what                                 | where                                 |
