@@ -134,6 +134,11 @@ const WRITE_ROUTES: ReadonlySet<string> = new Set([
   "/api/rooms/leave",
   "/api/rooms/read",
   "/api/rooms/style",
+  // 🛑 `write` AND NOT `admin`, DELIBERATELY. It saves bytes under the state
+  // dir and runs nothing, so it is ranked with sending a message rather than
+  // with `/api/agents/start`. A `write` credential can already grow that same
+  // disk one message at a time; the cap is what bounds how fast.
+  "/api/uploads",
 ]);
 
 /**

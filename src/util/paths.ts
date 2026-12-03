@@ -405,7 +405,9 @@ export function chmodVerified(
 /** Write a file nobody else on the host may read. */
 export function writePrivateFileSync(
   path: string,
-  data: string,
+  // A dropped file is bytes, and a utf8 round trip through a string corrupts
+  // every byte above 0x7f. `writeFileSync` already takes both.
+  data: string | Buffer,
   flag?: string,
 ) {
   writeFileSync(
