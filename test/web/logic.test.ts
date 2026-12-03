@@ -42,7 +42,6 @@ import {
   pathsFromUriList,
   droppedPathValue,
   dropInsertText,
-  dropNameText,
   clearConfirmText,
   clearResultText,
 } from "../../web/assets/logic.js";
@@ -1865,56 +1864,6 @@ test("several files insert as one space-separated line", () => {
     ),
     "a.ts ~/n.md /etc/hosts",
   );
-});
-
-/**
- * 🛑 lee's OWN CASE, verbatim. A real Finder drag of this file carried no
- * `text/uri-list`, so the composer stayed empty and a warning fired. The name
- * is all the browser gives, so the name is what gets inserted.
- */
-test("🚨 a dropped name with spaces is inserted, quoted", () => {
-  assert.equal(
-    dropNameText(["Screenshot 2026-10-20 at 7.15.09 PM.png"]),
-    '"Screenshot 2026-10-20 at 7.15.09 PM.png"',
-  );
-});
-
-test("a name with no space is inserted bare", () => {
-  assert.equal(dropNameText(["notes.md"]), "notes.md");
-});
-
-/**
- * ⚠️ THE QUOTING IS WHAT KEEPS TWO NAMES SEPARABLE. Unquoted, "a b.png c.png"
- * could be two files or three.
- */
-test("🚨 several names stay separable, each quoted only if it needs it", () => {
-  assert.equal(dropNameText(["a b.png", "c.png"]), '"a b.png" c.png');
-});
-
-test("no names produces an empty string rather than a stray quote", () => {
-  assert.equal(dropNameText([]), "");
-});
-
-/** A tab counts as whitespace, so it must trigger the quoting too. */
-test("a name containing a tab is quoted", () => {
-  assert.equal(dropNameText(["a\tb.png"]), '"a\tb.png"');
-});
-
-/**
- * 🛑 A FILENAME MAY CONTAIN A DOUBLE QUOTE. `touch 'two "q" .png'` succeeds on
- * macOS, verified. Quoting without escaping closes the token early and the
- * pair becomes unreadable. Raised by claude1 reviewing 3c044cf.
- */
-test("🚨 an embedded quote is escaped, so the pair stays readable", () => {
-  assert.equal(
-    dropNameText(['two "q" .png', "plain.png"]),
-    '"two \\"q\\" .png" plain.png',
-  );
-});
-
-/** A quote with no space still needs the quoting, or the escape has no fence. */
-test("🚨 a name with a quote but no space is quoted too", () => {
-  assert.equal(dropNameText(['a"b.png']), '"a\\"b.png"');
 });
 
 /**

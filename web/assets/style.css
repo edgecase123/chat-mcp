@@ -1310,6 +1310,40 @@ body {
 
 /* A drag carrying files is over the window. Inset rather than a border, so
    nothing in the layout moves and no scrollbar appears mid-drag. */
+/* #507 — the cue for an upload IN FLIGHT, which is a different moment from the
+   drag. `is-dropping` ends the instant the pointer releases, and an upload is
+   not instant, so without this the composer sits still with nothing happening
+   on screen. A sweep rather than a spinner: it needs no layout slot and cannot
+   push the message list around. */
+.app-shell.is-uploading::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 3px;
+  /* Above the drop outline's 50, since an upload outlives the drag. */
+  z-index: 60;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: upload-sweep 1.1s linear infinite;
+}
+
+@keyframes upload-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* A static bar still says "busy", so the cue survives without the motion. */
+@media (prefers-reduced-motion: reduce) {
+  .app-shell.is-uploading::before {
+    animation: none;
+    background: var(--accent);
+  }
+}
+
 .app-shell.is-dropping::after {
   content: "";
   position: fixed;

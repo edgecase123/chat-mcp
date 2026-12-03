@@ -39,7 +39,10 @@ import {
 } from "../../util/naming.js";
 import {
   ensureStateDir,
+  ensureUploadDir,
+  newUploadToken,
   stateDir,
+  uploadPathFor,
   webHandshakeFile,
   writePrivateFileSync,
 } from "../../util/paths.js";
@@ -537,6 +540,8 @@ export async function route(
     return handleAnswerApproval(req, res, ctx);
   if (path === "/api/files" && req.method === "GET")
     return handleFileHints(url, res);
+  if (path === "/api/uploads" && req.method === "POST")
+    return handleUpload(url, req, res);
   if (path === "/api/events") return handleSseStream(req, res, ctx);
 
   // Static assets
@@ -994,6 +999,121 @@ function respondJson(res: ServerResponse, body: unknown, status = 200): void {
   res.end(JSON.stringify(body));
 }
 
+/** 10 MB. MY NUMBER, NOT AN OPERATOR'S RULING — #507 open question 1. */
+const UPLOAD_MAX_BYTES_DEFAULT = 10 * 1024 * 1024;
+
+/**
+ * The largest file a drop may upload.
+ *
+ * It bounds how fast a `write` credential can grow the state dir, which is the
+ * only reason uploading is ranked `write` and not `admin`.
+ *
+ * 🛑 A FUNCTION, NOT A CONST, for the reason `webUrlFile` is: a module-scope
+ * const bakes in whatever the environment held at IMPORT time, so a test that
+ * sets the variable after importing a route would be measuring the default.
+ */
+export function uploadMaxBytes(): number {
+  const raw = Number(process.env.CHAT_MCP_UPLOAD_MAX_BYTES);
+
+  return Number.isFinite(raw) && raw > 0 ? raw : UPLOAD_MAX_BYTES_DEFAULT;
+}
+
+/**
+ * 🛑 THE REFUSAL IS WORTHLESS IF THE SOCKET DIES FIRST, and that is what the
+ * first cut did. It answered 413 and closed while the client was still
+ * writing, so the client's own write failed with `EPIPE` and it never read the
+ * status — MEASURED, 4 of 6 runs.
+ *
+ * So the body is DRAINED, read and discarded, which lets the client finish
+ * writing and read the answer. Draining costs no memory.
+ *
+ * ⚠️ AND IT IS BOUNDED. A caller declaring far more than the cap gets the
+ * socket closed after one cap's worth of drain, and therefore a transport
+ * error rather than this 413. The browser never reaches that: a drop checks
+ * `File.size` before it sends anything.
+ */
+function tooLarge(req: IncomingMessage, res: ServerResponse): void {
+  const limit = uploadMaxBytes();
+  let drained = 0;
+
+  req.on("data", (c: Buffer) => {
+    drained += c.length;
+    if (drained > limit) req.destroy();
+  });
+  req.resume();
+
+  return respondJson(res, { error: "upload too large", max_bytes: limit }, 413);
+}
+
+/**
+ * A file dragged onto the web UI, saved so an agent can open it.
+ *
+ * 🛑 A BROWSER FILE DROP CARRIES `File.name` AND NO PATH, which is a privacy
+ * boundary rather than something to read harder. So the browser sends the
+ * BYTES and gets back the path they were saved at.
+ *
+ * 🛑 NO MULTIPART PARSER. One file per request, the name in the query, the
+ * bytes as the body. The same `for await` loop `readJsonBody` uses, without
+ * the `JSON.parse`.
+ *
+ * 🛑 THE CAP IS CHECKED WHILE READING, NOT AFTER. So an oversized body is
+ * refused having buffered at most the cap, and no partial file is ever
+ * created — nothing to unlink on the refusal path.
+ */
+async function handleUpload(
+  url: URL,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  const name = url.searchParams.get("name");
+  if (name === null) {
+    return respondJson(res, { error: "name required" }, 400);
+  }
+
+  const token = newUploadToken();
+  let path: string;
+  try {
+    path = uploadPathFor(token, name);
+  } catch (e) {
+    // The name came from a browser, so a refusal is a client error and the
+    // message is the one `uploadPathFor` already writes.
+    return respondJson(res, { error: (e as Error).message }, 400);
+  }
+
+  // 🛑 A DECLARED LENGTH IS REFUSED WITHOUT BUFFERING ANY OF IT. The loop
+  // below is what catches a CHUNKED body, which declares no length at all.
+  // Both branches are tested; see `api-uploads.test.ts`.
+  const max = uploadMaxBytes();
+  const declared = Number(req.headers["content-length"]);
+  if (Number.isFinite(declared) && declared > max) {
+    return tooLarge(req, res);
+  }
+
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const c of req) {
+    total += (c as Buffer).length;
+    // ⚠️ REACHED ONLY BY A CHUNKED BODY OR A LYING `Content-Length`, since the
+    // declared length is refused above. Here the body is already in flight, so
+    // `tooLarge` arms the drain BEFORE it writes the 413 — see its own note.
+    if (total > max) {
+      return tooLarge(req, res);
+    }
+    chunks.push(c as Buffer);
+  }
+
+  // An empty file tells an agent nothing and reads as a successful drop, so it
+  // is refused rather than saved.
+  if (total === 0) {
+    return respondJson(res, { error: "empty upload" }, 400);
+  }
+
+  ensureUploadDir(token);
+  writePrivateFileSync(path, Buffer.concat(chunks));
+
+  return respondJson(res, { path, name });
+}
+
 async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   for await (const c of req) chunks.push(c as Buffer);
@@ -1154,6 +1274,11 @@ function handleWhoami(res: ServerResponse, ctx: RouteContext): void {
     // already lists directories under both through /api/files, so this adds
     // no reach it did not have.
     roots: defaultRoots(),
+    // #507 — the upload cap, SERVED rather than hardcoded in the browser, for
+    // `reportsContextOf`'s reason: it comes from the environment and the page
+    // cannot read that. A drop uses it to refuse a doomed upload before
+    // sending megabytes; `handleUpload` enforces it either way.
+    upload_max_bytes: uploadMaxBytes(),
   });
 }
 

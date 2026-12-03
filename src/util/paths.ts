@@ -1,5 +1,6 @@
+import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import {
   mkdirSync,
   chmodSync,
@@ -263,6 +264,123 @@ export function ensureLogDir(): string {
   return dir;
 }
 
+/**
+ * Where a file dropped on the web UI is saved, one directory per drop.
+ *
+ * A child of the state dir, so `assertProjectDirOutsideState`'s `stateDir()`
+ * branch already refuses an overlapping project directory — the same
+ * containment `logDir` has.
+ *
+ * ⚠️ NOTHING PRUNES THESE. One directory per drop, kept forever, and a single
+ * upload may be 160x a message body — 10 MB against `MAX_BODY_BYTES`. So the
+ * per-request cap bounds the RATE and nothing bounds the total. Filed as a
+ * question; the directory-per-drop layout makes "prune by mtime" the cheap fix.
+ */
+export function uploadsDir(): string {
+  return join(stateDir(), "uploads");
+}
+
+/**
+ * 🛑 THE TOKEN IS WHAT STOPS TWO DROPS OF ONE FILENAME COLLIDING, and it is
+ * why the original filename is kept intact instead of suffixed. An agent that
+ * is handed the path sees `notes.txt`, not `notes (2).txt`.
+ *
+ * It also makes retention a directory listing rather than a name parse.
+ */
+export function newUploadToken(): string {
+  return randomBytes(UPLOAD_TOKEN_BYTES).toString("hex");
+}
+
+/**
+ * 🛑 THE FILENAME COMES FROM THE BROWSER AND IS ATTACKER-CONTROLLED TEXT.
+ *
+ * It reaches a `join`, so a traversing name would write outside the uploads
+ * dir with the server's own privileges. REFUSED, never repaired: a silently
+ * rewritten name means the path the composer shows is not the path that was
+ * asked for.
+ */
+export function uploadPathFor(token: string, name: string): string {
+  assertUploadToken(token);
+  assertUploadName(name);
+
+  const abs = resolve(join(uploadsDir(), token, name));
+
+  // 🛑 THE PREDICATE ABOVE IS A BLOCKLIST; THIS IS THE ALLOWLIST. A blocklist
+  // can be outrun by a spelling nobody enumerated, and `stateDir()` holds the
+  // api token, `agents.json` and the sockets — so an escape is privilege
+  // escalation, not an untidy filename. No name the predicate admits reaches
+  // this throw today; the test asserts the PROPERTY, not the branch. Same
+  // shape as `assertProjectDirOutsideState`, asked the other way round.
+  if (!abs.startsWith(resolve(uploadsDir()) + sep)) {
+    throw new Error(`Invalid upload name: ${JSON.stringify(name)}`);
+  }
+
+  return abs;
+}
+
+export function ensureUploadDir(token: string): string {
+  assertUploadToken(token);
+  ensureUploadsDir();
+  const dir = join(uploadsDir(), token);
+  mkdirSync(dir, { recursive: true, mode: STATE_DIR_MODE });
+  chmodVerified(dir, STATE_DIR_MODE);
+
+  return dir;
+}
+
+export function ensureUploadsDir(): string {
+  ensureStateDir();
+  const dir = uploadsDir();
+  mkdirSync(dir, { recursive: true, mode: STATE_DIR_MODE });
+  chmodVerified(dir, STATE_DIR_MODE);
+
+  return dir;
+}
+
+/** 8 bytes of hex. Long enough that two drops in one millisecond cannot meet. */
+const UPLOAD_TOKEN_BYTES = 8;
+
+/** Pinned to `newUploadToken`'s output, and a test asserts it round-trips. */
+const UPLOAD_TOKEN_RE = new RegExp(`^[0-9a-f]{${UPLOAD_TOKEN_BYTES * 2}}$`);
+
+function assertUploadToken(token: string): void {
+  if (!UPLOAD_TOKEN_RE.test(token)) {
+    throw new Error(`Invalid upload token: ${JSON.stringify(token)}`);
+  }
+}
+
+/**
+ * 🛑 BOTH SEPARATORS, NOT JUST THE PLATFORM'S. `basename("..\\a.txt")` returns
+ * the whole string on POSIX, so a basename-only check passes a name that
+ * traverses the moment the path is read anywhere else. A NUL truncates a path
+ * in a C API, so it goes in the same class.
+ */
+const UPLOAD_NAME_SEPARATORS = /[/\\\0]/;
+
+/**
+ * 🛑 255 BYTES, NOT 255 CHARACTERS. The limit a filesystem enforces is on the
+ * encoded name, so one emoji costs four of it.
+ *
+ * ⚠️ MEASURED, because it is a 500 otherwise: `writeFileSync` on a 256-byte
+ * name throws `ENAMETOOLONG` and 255 writes fine. A name that long is
+ * `basename`-equal and carries no separator, so every other rule here passes
+ * it straight through to the write.
+ */
+const UPLOAD_NAME_MAX_BYTES = 255;
+
+function assertUploadName(name: string): void {
+  const bad =
+    name === "" ||
+    name === "." ||
+    name === ".." ||
+    Buffer.byteLength(name, "utf8") > UPLOAD_NAME_MAX_BYTES ||
+    UPLOAD_NAME_SEPARATORS.test(name);
+
+  if (bad) {
+    throw new Error(`Invalid upload name: ${JSON.stringify(name)}`);
+  }
+}
+
 export function adaptersDir(): string {
   return join(stateDir(), "adapters");
 }
@@ -316,7 +434,9 @@ export function chmodVerified(
 /** Write a file nobody else on the host may read. */
 export function writePrivateFileSync(
   path: string,
-  data: string,
+  // A dropped file is bytes, and a utf8 round trip through a string corrupts
+  // every byte above 0x7f. `writeFileSync` already takes both.
+  data: string | Buffer,
   flag?: string,
 ) {
   writeFileSync(
