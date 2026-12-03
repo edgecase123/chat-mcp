@@ -520,6 +520,8 @@ export async function route(
     return handleLiveAgents(res, ctx);
   if (path === "/api/context-gate" && req.method === "POST")
     return handleContextGateSet(req, res, ctx);
+  if (path === "/api/mentions-only" && req.method === "POST")
+    return handleMentionsOnlySet(req, res, ctx);
   if (path === "/api/agents/stop" && req.method === "POST")
     return handleStopAgents(req, res, ctx);
   if (path === "/api/agents" && req.method === "GET")
@@ -1558,6 +1560,60 @@ async function handleRoomStyle(
  * only guard. It exists to answer 400 rather than 500, and the tests assert the
  * stored value as well as the status.
  */
+/**
+ * The operator's Direct Mentions Only switch for one agent (#481).
+ *
+ * 🛑 THE OPERATOR'S, NOT THE AGENT'S. lee ruled it at `#mcp` 20401. There is
+ * deliberately no MCP tool, so an agent cannot choose its own wake rule — and
+ * therefore cannot opt out of a review request.
+ *
+ * 🛑 NO GLOBAL SCOPE, UNLIKE `context-gate`. The default is COMPUTED from
+ * whether `agents.json` declares the handle, so there is no stored layer below
+ * this one for an absent handle to mean. A missing handle is a 400, not a
+ * default-setter.
+ */
+async function handleMentionsOnlySet(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: RouteContext,
+): Promise<void> {
+  const body = (await readJsonBody(req)) as {
+    handle?: unknown;
+    mentions_only?: unknown;
+  };
+
+  // ⚠️ TYPE-CHECKED BEFORE PRESENCE, for the reason `handleContextGateSet`
+  // carries: a non-string handle reaches SQLite and comes back as a raw driver
+  // message, a 500 where every other bad input gets a clean 400.
+  if ("handle" in body && typeof body.handle !== "string") {
+    return respondJson(res, { error: "handle must be a string" }, 400);
+  }
+  if (typeof body.handle !== "string" || body.handle === "") {
+    return respondJson(res, { error: "a handle is required" }, 400);
+  }
+
+  const value = body.mentions_only;
+  // 🛑 AN ENUM OF THREE, NOT A NUMBER. `2` is not "more on", and storing it
+  // would read truthy through `resolveMentionsOnly` for a value no surface can
+  // produce. `null` is the clear.
+  if (value !== null && value !== 0 && value !== 1) {
+    return respondJson(
+      res,
+      { error: "mentions_only must be 1, 0, or null to clear the override" },
+      400,
+    );
+  }
+
+  // 🛑 THE BOOLEAN IS THE 404. An UPDATE against a missing row is a silent
+  // no-op in SQL, so a 200 here would tell the operator a toggle landed on an
+  // agent that does not exist.
+  if (!dao.setAgentMentionsOnly(ctx.db, body.handle, value)) {
+    return respondJson(res, { error: `unknown agent: ${body.handle}` }, 404);
+  }
+
+  respondJson(res, { handle: body.handle, mentions_only: value });
+}
+
 async function handleContextGateSet(
   req: IncomingMessage,
   res: ServerResponse,

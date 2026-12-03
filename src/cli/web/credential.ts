@@ -99,6 +99,10 @@ export const ADMIN_ROUTES: ReadonlySet<string> = new Set([
   "/api/approvals/answer",
   "/api/context-gate",
   "/api/kick",
+  // 🛑 ADMIN, NOT write, AND THE GATE'S REASON IS WHY. The supervisor holds a
+  // `write` credential; at that tier it could silence every agent it manages
+  // against an untagged post. Smaller than a restart, the same shape.
+  "/api/mentions-only",
   "/api/rooms/delete",
 ]);
 

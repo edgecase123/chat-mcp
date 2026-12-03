@@ -1006,7 +1006,6 @@ test("🚨 an over-cap room post is a 400, not a 500", async () => {
   }
 });
 
-/** ⚠️ The control. A body at the cap must still post, or the guard is just off. */
 /**
  * 🚨 `suppressed` IS THE FIELD THAT EXPLAINS A SILENT NON-DELIVERY, and the
  * web composer is where the operator posts from (#481).
@@ -1051,6 +1050,7 @@ test("🚨 a room post returns all three delivery counts", async () => {
   }
 });
 
+/** ⚠️ The control. A body at the cap must still post, or the guard is just off. */
 test("🚨 control — a room post AT the cap still succeeds", async () => {
   const h = await harness();
   try {
@@ -1064,6 +1064,184 @@ test("🚨 control — a room post AT the cap still succeeds", async () => {
     );
 
     assert.equal(res.status, 200);
+  } finally {
+    close(h);
+  }
+});
+
+// ── POST /api/mentions-only, the operator's Direct Mentions Only switch ─────
+
+/**
+ * 🛑 lee RULED THE SWITCH IS THE OPERATOR'S, NOT THE AGENT'S — `#mcp` 20401,
+ * *"the user. it should be configurable."*
+ *
+ * So there is no MCP tool for it. An agent cannot choose its own wake rule,
+ * which also means it cannot opt out of a review request.
+ *
+ * ⚠️ `admin`, NOT `write`, AND THE REASON IS `context-gate`'s. The supervisor
+ * holds a `write` credential, and a `write` tier would let it silence every
+ * agent it manages against an untagged post. That is the gate argument in
+ * slower motion: smaller than a restart, same shape.
+ */
+
+const mentionsOnlyOf = (h: Harness, handle: string) =>
+  dao.getAgent(h.db, handle)?.mentions_only;
+
+test("🚨 the operator turns Direct Mentions Only ON for one agent", async () => {
+  const h = await harness();
+  try {
+    assert.equal(mentionsOnlyOf(h, "peer-a"), null, "unset to begin with");
+
+    const res = await post(
+      h,
+      "/api/mentions-only",
+      { handle: "peer-a", mentions_only: 1 },
+      h.origin,
+    );
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), {
+      handle: "peer-a",
+      mentions_only: 1,
+    });
+    assert.equal(mentionsOnlyOf(h, "peer-a"), 1, "and it reached the row");
+  } finally {
+    close(h);
+  }
+});
+
+/** 0 is a CHOICE and must not be stored as an unset. */
+test("🚨 0 is stored as 0, never as null", async () => {
+  const h = await harness();
+  try {
+    await post(
+      h,
+      "/api/mentions-only",
+      { handle: "peer-a", mentions_only: 1 },
+      h.origin,
+    );
+
+    const res = await post(
+      h,
+      "/api/mentions-only",
+      { handle: "peer-a", mentions_only: 0 },
+      h.origin,
+    );
+
+    assert.equal(res.status, 200);
+    assert.equal(mentionsOnlyOf(h, "peer-a"), 0, "0, not null");
+  } finally {
+    close(h);
+  }
+});
+
+/** null clears the override, so the computed default applies again. */
+test("null clears the override back to unset", async () => {
+  const h = await harness();
+  try {
+    await post(
+      h,
+      "/api/mentions-only",
+      { handle: "peer-a", mentions_only: 1 },
+      h.origin,
+    );
+
+    const res = await post(
+      h,
+      "/api/mentions-only",
+      { handle: "peer-a", mentions_only: null },
+      h.origin,
+    );
+
+    assert.equal(res.status, 200);
+    assert.equal(mentionsOnlyOf(h, "peer-a"), null);
+  } finally {
+    close(h);
+  }
+});
+
+/**
+ * ⚠️ TYPE-CHECKED, NOT PRESENCE-CHECKED, for the reason `context-gate` carries:
+ * a non-string handle reached `getAgent` and came back as a raw driver message,
+ * a 500 where every other bad input gets a clean 400.
+ */
+test("🚨 a non-string handle is a 400, not a 500", async () => {
+  const h = await harness();
+  try {
+    const res = await post(
+      h,
+      "/api/mentions-only",
+      { handle: 7, mentions_only: 1 },
+      h.origin,
+    );
+
+    assert.equal(res.status, 400);
+    assert.match(await errorOf(res), /handle must be a string/);
+  } finally {
+    close(h);
+  }
+});
+
+test("a missing handle is a 400 — there is no global layer here", async () => {
+  const h = await harness();
+  try {
+    const res = await post(
+      h,
+      "/api/mentions-only",
+      { mentions_only: 1 },
+      h.origin,
+    );
+
+    assert.equal(res.status, 400);
+    assert.match(await errorOf(res), /handle is required/);
+  } finally {
+    close(h);
+  }
+});
+
+/**
+ * 🛑 THE VALUE IS AN ENUM OF THREE, NOT A NUMBER. `2` is not "more on", and
+ * storing it would make `resolveMentionsOnly` read truthy for a value nothing
+ * in the UI can produce.
+ */
+test("🚨 anything but 1, 0 or null is a 400, and the row is untouched", async () => {
+  const h = await harness();
+  try {
+    for (const bad of [2, -1, "1", true, 1.5, {}]) {
+      const res = await post(
+        h,
+        "/api/mentions-only",
+        { handle: "peer-a", mentions_only: bad },
+        h.origin,
+      );
+
+      assert.equal(res.status, 400, `${JSON.stringify(bad)} must be refused`);
+      assert.match(await errorOf(res), /mentions_only must be/);
+    }
+
+    assert.equal(mentionsOnlyOf(h, "peer-a"), null, "no refusal wrote a value");
+  } finally {
+    close(h);
+  }
+});
+
+/**
+ * ⚠️ AN UPDATE AGAINST A MISSING ROW IS A SILENT NO-OP IN SQL, which is why
+ * `setAgentMentionsOnly` returns a boolean. A 200 here would tell the operator
+ * a toggle landed on an agent that does not exist.
+ */
+test("🚨 an unknown handle is a 404, not a silent success", async () => {
+  const h = await harness();
+  try {
+    const res = await post(
+      h,
+      "/api/mentions-only",
+      { handle: "nobody", mentions_only: 1 },
+      h.origin,
+    );
+
+    assert.equal(res.status, 404);
+    assert.match(await errorOf(res), /unknown agent: nobody/);
   } finally {
     close(h);
   }
