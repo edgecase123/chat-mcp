@@ -3,8 +3,7 @@ import type { Db } from "../storage/db.js";
 import type { MessageKind } from "../storage/dao.js";
 import { notifyPeer } from "../notify/bus.js";
 import { suppressesRoomWake } from "./mentions.js";
-import { readRegistrations } from "../supervise/registrations.js";
-import type { AgentRegistration } from "../supervise/registrations.js";
+import { readRegistrationsOrEmpty } from "../supervise/registrations.js";
 import { assertRoomName } from "../util/naming.js";
 
 export const MAX_BODY_BYTES = 64 * 1024;
@@ -99,33 +98,6 @@ export interface SendToRoomResult {
 }
 
 /**
- * Which handles a supervisor starts, read ONCE per send.
- *
- * 🛑 ONCE, ABOVE THE MEMBER LOOP. `registrationFor` re-reads `agents.json` on
- * every call, so asking it per member reads the file once per member.
- *
- * 🚨 AND A BROKEN FILE MUST NOT WITHHOLD A WAKE. `readRegistrations` throws on
- * a malformed document, and before this seam existed that reached supervisor
- * commands only. Letting it through here would turn one hand-edited sidecar
- * file into a failed `room_send` for every member of every room, alerts
- * included. Unknown supervision resolves to DELIVER, which is the direction
- * that loses a saved turn rather than a message.
- */
-function supervisedHandles(): Record<string, AgentRegistration> {
-  try {
-    return readRegistrations().agents;
-  } catch (e) {
-    // Loud enough for an operator to find, because the symptom otherwise is
-    // the ABSENCE of suppression and nothing names the cause.
-    process.stderr.write(
-      `chat-mcp: ignoring agents.json — ${(e as Error).message}\n`,
-    );
-
-    return {};
-  }
-}
-
-/**
  * Post to a room and wake every other member.
  *
  * Does NOT touch `last_seen` — only the MCP tool does that, and it owns the
@@ -148,7 +120,14 @@ export function sendToRoom(db: Db, input: SendToRoomInput): SendToRoomResult {
   const sent = dao.insertMessage(db, { from, to: room, body, kind });
   if (advanceOwnRead) dao.advanceRoomRead(db, room, from, sent.id);
 
-  const registered = supervisedHandles();
+  // 🛑 ONCE, ABOVE THE LOOP. `registrationFor` re-reads `agents.json` on every
+  // call, so asking it per member reads the file once per member.
+  //
+  // 🚨 AND THE FORGIVING READER, NOT `readRegistrations`. A malformed document
+  // must not fail a room post for every member of every room, alerts included.
+  // Unknown supervision resolves to DELIVER, which loses a saved turn rather
+  // than a message.
+  const registered = readRegistrationsOrEmpty().agents;
 
   let notified = 0;
   let online_members = 0;

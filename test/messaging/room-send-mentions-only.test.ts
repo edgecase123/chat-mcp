@@ -376,31 +376,11 @@ test("🚨 a registry whose `agents` is an array still delivers", () => {
 });
 
 /**
- * ⚠️ AND IT MUST NOT GO QUIET. A file nobody is told about stays broken, and
- * the symptom — mentions-only silently off — is the absence of a behaviour.
+ * ⚠️ THE STDERR LINE IS NOT ASSERTED HERE. `readRegistrationsOrEmpty` owns it
+ * and dedupes per distinct failure for the whole process, so a second reader
+ * in the same process legitimately sees nothing.
+ * `test/supervise/registrations-or-empty` holds that claim.
  */
-test("a malformed registry writes one line to stderr", () => {
-  const db = roomWith(SUPERVISED_PAIR);
-  writeFileSync(registrationsPath(), "{ not json");
-
-  const lines: string[] = [];
-  const real = process.stderr.write.bind(process.stderr);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (process.stderr as any).write = (chunk: string | Uint8Array) => {
-    lines.push(String(chunk));
-    return true;
-  };
-  try {
-    send(db, "no addressee here");
-  } finally {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (process.stderr as any).write = real;
-  }
-
-  assert.equal(lines.length, 1, `expected one line, got ${lines.length}`);
-  assert.match(lines[0]!, /agents\.json/);
-  db.close();
-});
 
 // ───────────────────────── the registry is read once ────────────────────────
 
@@ -417,19 +397,22 @@ test("room-send reads the registry once, above the member loop", async () => {
     "utf8",
   );
 
-  const reads = src.match(/readRegistrations\(/g) ?? [];
-  assert.equal(reads.length, 1, "exactly one registry read");
+  const reads = src.match(/readRegistrations\w*\(/g) ?? [];
+  assert.deepEqual(
+    reads,
+    ["readRegistrationsOrEmpty("],
+    "exactly one registry read, and it is the forgiving one",
+  );
 
   const loopAt = src.indexOf("for (const member of");
   assert.ok(loopAt >= 0, "the member loop anchor must be present");
 
   // Everything from the loop header on, which is where a per-member read
-  // would have to appear. Naming BOTH spellings, so wrapping the read in a
-  // helper and calling the helper per member is caught too.
-  const afterLoop = src.slice(loopAt);
-  for (const spelling of ["readRegistrations(", "supervisedHandles("])
-    assert.ok(
-      !afterLoop.includes(spelling),
-      `${spelling} must not be reached from inside the member loop`,
-    );
+  // would have to appear. The pattern covers any `readRegistrations*` spelling,
+  // so wrapping the read in a local helper named after it is caught too.
+  assert.equal(
+    /readRegistrations\w*\(/.test(src.slice(loopAt)),
+    false,
+    "no registry read may be reached from inside the member loop",
+  );
 });
