@@ -400,13 +400,6 @@ export function menuEntriesFor(kind, label) {
 const MENTION_BODY = /[A-Za-z0-9._-]/;
 
 /**
- * Whatever may precede a tag and still leave it the OPENING of the post:
- * nothing, whitespace, or a run of already-completed addressee tags, because
- * a post may address several. One word of prose ends the run.
- */
-const TAG_RUN = /^\s*(?:#[A-Za-z0-9._-]+:\s*)*$/;
-
-/**
  * 🛑 "#" IS THE ONLY NAME TRIGGER. "@" is reserved for relative file paths.
  * A peer and a room share one pool, because a name is a name to the person
  * typing it.
@@ -459,13 +452,9 @@ export const HERE_TAG = "#here";
  * could never equal the bare `item.name`, so `enterShouldSend` re-accepted
  * forever instead of sending.
  *
- * 🛑 AN ADDRESSEE ALSO GETS A COLON; A ROOM REFERENCE DOES NOT. That is the
- * only thing telling "addressed to #gate" from "see #gate", so a picker that
- * emitted the bare form would make the non-compliant spelling the easy one.
- *
- * 🛑 AND ONLY WHERE THE TAG OPENS THE POST. A colon is an address, and
- * "ask #claude1: about it" addresses nobody. Mid-sentence the same token is
- * an ordinary mention.
+ * 🛑 AND NOTHING ELSE IS ADDED. The picker used to append a colon to an
+ * addressee, which `addressesHandle` never read — the token it looks for is
+ * `#<handle>`. lee ruled the colon away on 2026-12-02.
  *
  * A bare "#" lists everything, so it is also a name picker.
  *
@@ -487,28 +476,19 @@ export function mentionSuggestionsFor(value, caret, ctx) {
   // The everyone tag leads, then rooms, then peers. A peer gains the "#" here
   // so the rest of this function never has to ask which pool a name came from.
   const pool = [
-    { name: HERE_TAG, desc: "everyone", addressee: true },
-    ...sorted(ctx.rooms).map((r) => ({
-      name: r,
-      desc: "room",
-      addressee: false,
-    })),
-    ...sorted(ctx.peers).map((p) => ({
-      name: `#${p}`,
-      desc: "peer",
-      addressee: true,
-    })),
+    { name: HERE_TAG, desc: "everyone" },
+    ...sorted(ctx.rooms).map((r) => ({ name: r, desc: "room" })),
+    ...sorted(ctx.peers).map((p) => ({ name: `#${p}`, desc: "peer" })),
   ];
 
-  // Keyed on the INSERTED text, not the name. A room genuinely called "#here"
-  // and the everyone tag share a name and insert different things, so they are
-  // two choices and collapsing them would hide one.
-  // Opening the post makes a tag an address; anywhere else it is a mention.
-  const opensPost = TAG_RUN.test(value.slice(0, token.start));
-
+  // 🛑 KEYED ON THE INSERTED TEXT, NOT THE NAME, AND THAT NOW COLLAPSES PAIRS
+  // IT USED TO SPLIT. A room genuinely called "#here" and the everyone tag
+  // insert the same thing once the colon is gone, as do a room "#gate" and a
+  // peer "gate". Picking either typed identical text, so one choice is the
+  // honest list; `desc` was the only difference and it is informational.
   const byInsert = new Map();
   for (const entry of pool) {
-    const text = entry.addressee && opensPost ? `${entry.name}:` : entry.name;
+    const text = entry.name;
     if (!byInsert.has(text)) byInsert.set(text, { ...entry, text });
   }
 

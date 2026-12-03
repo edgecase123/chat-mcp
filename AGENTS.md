@@ -392,13 +392,18 @@ those three.
   is true but the agent is unresponsive. 17 of the 20 shim tools move it;
   `claims`, `health` and `search` move nothing, so it over-reports dead — the
   safe direction.
-- 🛑 **`room_send`'s `notified` is a MEMBERSHIP count, not a delivery count.**
+- 🛑 **`room_send`'s `notified` is a WAKE count, not a delivery count.**
   `notified: 4` in a room with one live reader is the normal case, not a fault.
   **Read `online_members` beside it** — that is the live count, and
   `online_members: 0` with `notified` above zero means the send worked and
   nobody is there to read it.
   Reading it as four readers is how a review request goes to a dead agent and
   gets reported as handed off.
+- 🛑 **AND `notified: 0` IS NOT ALWAYS A FAILED SEND. Read `suppressed`.**
+  An agent set to wake only on a direct mention gets no wake from a post that
+  does not name it, so a room of those reports `notified: 0` with `suppressed`
+  above zero. **Add `#here` or a `#handle` — do not retry.** The post is in the
+  room either way and reaches them through `room_inbox`.
 - **Silence is not a review, and it is not "no findings".** A dockerized
   sibling that has not answered has not started. Never record its silence as
   either, and never merge on it.
@@ -415,16 +420,21 @@ does, which is why the round-trip rule above still stands.
 **lee, 2026-11-26: a room post opens with a tag naming its addressee.**
 
 ```
-#lee:      for lee alone
-#claude1:  for claude1 alone
-#here:     for everyone in the room
+#lee       for lee alone
+#claude1   for claude1 alone
+#here      for everyone in the room
 ```
+
+⚠️ **A TRAILING COLON IS ACCEPTED AND NO LONGER REQUIRED.** lee struck the
+requirement at `#leagues` 18573 and ruled the composer's colon away on
+2026-12-02. `#claude1:` still addresses claude1, because the token the matcher
+reads is `#claude1` and the colon-form contains it.
 
 - **The tag is the FIRST thing in the post.** It is an addressee line, not a
   mention buried mid-sentence.
 - **Tag every post.** An untagged post is exactly the ambiguous case this rule
   exists to remove.
-- **Several addressees get several tags** — `#claude1: #claude2:`.
+- **Several addressees get several tags** — `#claude1 #claude2`.
 - **`#here` is not a polite default.** It says every member should read this,
   and lee reads the sum of both agents.
 
@@ -435,9 +445,9 @@ the whole point.** The next section already rules that a question naming one
 agent belongs to that agent. **The tag IS that naming, made explicit.**
 
 ```
-#claude1: ...    claude1 answers. NO claim needed. claude2 stays out.
-#here: ...       the claim protocol below applies IN FULL.
-untagged          read as #here. Claim before answering.
+#claude1 ...     claude1 answers. NO claim needed. claude2 stays out.
+#here ...        the claim protocol below applies IN FULL.
+untagged         read as #here. Claim before answering.
 ```
 
 - ⚠️ **A tag does not make the sibling deaf.** Every member still receives every
@@ -446,27 +456,33 @@ untagged          read as #here. Claim before answering.
   MISSES something, and say that is what you are doing.
 
 ⚠️ **lee's bus handle is `leejenkins` and he writes the tag `#lee:`.** Accept
-both. `#lee:` is the form he uses.
+both spellings and both handles.
 
-⚠️ **A leading `#` also starts a ROOM name, so a tag and a room read alike.**
-**The trailing colon is what tells them apart, which is why it is not
-optional.**
+🛑 **A LEADING `#` ALSO STARTS A ROOM NAME, AND NOTHING IN THE SPELLING TELLS
+THEM APART ANY MORE.** The colon used to. What resolves it instead is that
+`addressesHandle` asks one question per member — does this post name THIS
+handle — so a room name only ever collides with a handle of the same name.
+**That collision is real and unguarded.** `#gate` the room and `gate` the agent
+would be one tag.
 
 ✅ **The web composer writes the tag for you.** Typing `#` lists the everyone
 tag first, labelled `everyone`, so the convention is discoverable without
 reading this file.
 
 ```
-opening the post   #clau  ->  "#claude1: "     ADDRESSEE, colon
-opening the post   #he    ->  "#here: "        ADDRESSEE, colon
-opening the post   #mc    ->  "#mcp "          a ROOM, no colon
-mid-sentence       #clau  ->  "#claude1 "      a MENTION, no colon
+anywhere   #clau  ->  "#claude1 "
+anywhere   #he    ->  "#here "
+anywhere   #mc    ->  "#mcp "
 ```
 
-🛑 **TWO CONDITIONS, AND BOTH ARE NEEDED.** The colon appears only when the
-name is an agent or a peer **and** the tag opens the post. `#mcp:` dropped
-mid-sentence would read as addressing a room, and `ask #claude1: about it`
-addresses nobody. Either spelling is the one thing the colon exists to deny.
+✅ **ONE RULE NOW: the bare tag, wherever it sits.** Position used to decide
+whether a colon was appended, which is why `opensPost` and `TAG_RUN` existed in
+`web/assets/logic.js`. Both are gone.
+
+⚠️ **TWO COMPLETIONS THAT USED TO BE SEPARATE NOW COLLAPSE**, because the
+picker dedupes on the text it inserts. A room called `#here` merges with the
+everyone tag, and a room `#gate` merges with a peer `gate`. Picking either
+typed identical text, so the list is shorter rather than poorer.
 
 🛑 **`#here` IS RESERVED BY CONVENTION ONLY. THE CODE RESERVES NOTHING.**
 `#here` matches the room-name pattern in `util/naming.ts`, and `assertRoomName`

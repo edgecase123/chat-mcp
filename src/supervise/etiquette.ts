@@ -61,7 +61,7 @@ export interface EtiquetteRule {
  */
 export const ETIQUETTE_RULES: readonly EtiquetteRule[] = [
   {
-    rule: "Open every room post with a tag naming who it is for: `#lee:`, `#claude1:`, or `#here:` for everyone. The trailing colon is what separates a tag from a room name, so it is not optional.",
+    rule: "Open every room post with a tag naming who it is for: `#lee`, `#claude1`, or `#here` for everyone. A trailing colon is accepted and not required — the tag is the `#handle` itself.",
     why: "An untagged post reads as addressed to everyone, so every agent answers it and the human pays several times for one answer.",
     anchor: "TAG WHO YOU ARE ADDRESSING. EVERY ROOM POST.",
   },

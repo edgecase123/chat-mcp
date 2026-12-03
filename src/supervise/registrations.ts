@@ -174,6 +174,43 @@ export function readRegistrations(): RegistrationConfig {
 }
 
 /**
+ * Failures already reported, so a per-request reader cannot spam stderr.
+ *
+ * 🛑 KEYED ON THE MESSAGE, NOT A BOOLEAN. The web server reads this file on
+ * every poll; a boolean would hide a SECOND, different corruption behind the
+ * first one that was already announced.
+ */
+const warnedFailures = new Set<string>();
+
+/**
+ * Every registration, or an empty set when the file cannot be read.
+ *
+ * 🛑 THE READERS WANT THIS AND THE SPAWN PATH WANTS `readRegistrations`.
+ * Refusing a malformed document is right when the answer decides whether a
+ * child is contained. It is wrong for anything decorative or incidental: the
+ * web server's peer list must not 500 over a stray comma, and `sendToRoom`
+ * must not fail a room post for every member of every room because of one
+ * hand edit.
+ *
+ * ⚠️ IT LOGS WHAT IT SWALLOWED, ONCE PER DISTINCT FAILURE. A silent fallback
+ * reads as a clean first-run state instead of corruption, and the symptom here
+ * is the ABSENCE of a behaviour.
+ */
+export function readRegistrationsOrEmpty(): RegistrationConfig {
+  try {
+    return readRegistrations();
+  } catch (e) {
+    const message = (e as Error).message;
+    if (!warnedFailures.has(message)) {
+      warnedFailures.add(message);
+      process.stderr.write(`chat-mcp: ignoring agents.json — ${message}\n`);
+    }
+
+    return EMPTY;
+  }
+}
+
+/**
  * One handle's registration, or `null` when it has none.
  *
  * ⚠️ `null` IS THE NORMAL CASE, NOT AN ERROR. Every handle started with

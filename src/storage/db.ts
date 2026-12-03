@@ -329,6 +329,20 @@ const MIGRATIONS: readonly ((db: Db) => void)[] = [
   (db) => {
     db.exec(`ALTER TABLE agents ADD COLUMN can_reply INTEGER`);
   },
+
+  // Whether an agent is woken only by a room post that names it (#481).
+  //
+  // 🛑 NULLABLE, AND NULL MEANS UNSET — NOT `false`. The default differs per
+  // agent: a supervised one pays a whole billed turn per wake and wants this
+  // ON, a harness agent appends to one session and wants it OFF. A column
+  // default would make an operator's explicit OFF indistinguishable from
+  // never having been asked, so the default could never move them again.
+  //
+  // ⚠️ A SEPARATE MIGRATION, per migration 8's docblock. Editing an earlier
+  // one never reaches a database that already ran it.
+  (db) => {
+    db.exec(`ALTER TABLE agents ADD COLUMN mentions_only INTEGER`);
+  },
 ];
 
 /**

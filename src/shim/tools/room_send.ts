@@ -15,7 +15,7 @@ export function installRoomSend(server: McpServer, ctx: ShimContext): void {
     {
       title: "Post a message to a room",
       description:
-        "Post a message to a room you are a member of. Every current member (except you) gets a notify event; offline members see the message on their next room_inbox call. Returns `notified`, how many members were written to, and `online_members`, how many of those the bus believes are live right now — `online_members: 0` means nobody is there to read it yet. Body cap 64 KB.",
+        "Post a message to a room you are a member of. Every current member (except you) gets a notify event, unless they are set to wake only on a direct mention and your post does not name them; offline members see the message on their next room_inbox call. Returns `notified`, how many members were written to, `online_members`, how many of those the bus believes are live right now, and `suppressed`, how many wanted their name and did not see it — `online_members: 0` means nobody is there to read it yet, and `notified: 0` with `suppressed` above zero means you need `#here` or a `#handle`. Body cap 64 KB.",
       inputSchema: {
         room: z
           .string()
@@ -62,11 +62,12 @@ export function installRoomSend(server: McpServer, ctx: ShimContext): void {
               sent_at: result.sent_at,
               room,
               notified: result.notified,
-              // 🛑 BOTH, AND `notified` FIRST BECAUSE IT IS THE OLDER NAME. A
-              // caller that reads only `notified` gets the member count, which
-              // is what it has always meant. `online_members` is the one that
-              // answers "is anyone there to read this".
+              // 🛑 ALL THREE, AND `notified` FIRST BECAUSE IT IS THE OLDEST
+              // NAME. `online_members` answers "is anyone there to read this";
+              // `suppressed` answers "why did nobody get a wake", which is the
+              // only reading of `notified: 0` that is not a failure.
               online_members: result.online_members,
+              suppressed: result.suppressed,
             }),
           },
         ],

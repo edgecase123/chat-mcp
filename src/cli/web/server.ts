@@ -65,6 +65,7 @@ import {
 import {
   RegistrationInputError,
   readRegistrations,
+  readRegistrationsOrEmpty,
   registerAgent,
   unregisterAgent,
   type AgentRegistration,
@@ -1029,22 +1030,6 @@ function gateFields(
 }
 
 /**
- * Every registration, or an empty set when the file cannot be read (#371).
- *
- * 🛑 A THROW HERE WOULD 500 A PAGE THAT DOES NOT DEPEND ON THIS FILE.
- * `readRegistrations` refuses a malformed document on purpose, and the spawn
- * path wants that refusal. The gauge LABEL is decoration by comparison, so one
- * stray comma must not take the peer list and the Agents panel with it.
- */
-function registrationsOrEmpty(): RegistrationConfig {
-  try {
-    return readRegistrations();
-  } catch {
-    return { agents: {} };
-  }
-}
-
-/**
  * Whether this handle's vendor reports a context window at all (#371).
  *
  * `null` means unknown, and `reportsContextFor`'s header says why that is a
@@ -1117,7 +1102,7 @@ function handleWhoami(res: ServerResponse, ctx: RouteContext): void {
   const now = Date.now();
   // #371 — read ONCE per request. `registrationFor` would re-read the file per
   // peer, and this payload is polled.
-  const registrations = registrationsOrEmpty();
+  const registrations = readRegistrationsOrEmpty();
 
   respondJson(res, {
     handle: ctx.handle,
@@ -1311,7 +1296,18 @@ async function handlePostMessage(
       }
       throw e;
     }
-    respondJson(res, { id: sent.id, sent_at: sent.sent_at });
+    // 🛑 ALL THREE COUNTS, BECAUSE `suppressed` IS READ AFTER A ZERO. An
+    // unaddressed post to a room of mentions-only members succeeds and wakes
+    // nobody, and this is the surface the operator posts from. `notified` and
+    // `online_members` were already missing; they come along rather than
+    // leaving a reader to guess which of the three this route happens to have.
+    respondJson(res, {
+      id: sent.id,
+      sent_at: sent.sent_at,
+      notified: sent.notified,
+      online_members: sent.online_members,
+      suppressed: sent.suppressed,
+    });
   } else {
     const peer = body.target;
     if (!dao.getAgent(ctx.db, peer)) {
@@ -1766,7 +1762,7 @@ async function handleLiveAgents(
   const { listLiveSupervisors } = await import("../../supervise/socket.js");
   const live = await listLiveSupervisors();
   const now = Date.now();
-  const registrations = registrationsOrEmpty();
+  const registrations = readRegistrationsOrEmpty();
 
   respondJson(res, {
     agents: live.map((s) => {
@@ -1895,7 +1891,7 @@ async function handleStopAgents(
   //
   // ⚠️ `AgentRegistration.mode` IS `docker` OR `host`, NOT A STOP MODE. Only
   // its `vendor` is read here.
-  const registrations = registrationsOrEmpty();
+  const registrations = readRegistrationsOrEmpty();
   const modeFor = (handle: string): "graceful" | "now" =>
     asked === undefined
       ? defaultStopModeFor(registrations.agents[handle]?.vendor ?? "")
