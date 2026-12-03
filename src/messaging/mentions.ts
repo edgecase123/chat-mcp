@@ -44,3 +44,33 @@ export function addressesHandle(body: string, handle: string): boolean {
     tagPattern(HERE_TAG.slice(1)).test(body) || tagPattern(handle).test(body)
   );
 }
+
+/**
+ * Should this agent be woken only by a room post that names it?
+ *
+ * `stored` is `agents.mentions_only`: `null` when nobody has chosen.
+ * `isSupervised` is whether a supervisor starts this handle — true for a
+ * handle declared in `agents.json`, which `registrationFor` answers.
+ *
+ * 🛑 THE DEFAULT CANNOT BE DERIVED FROM `kind`. Every agent row hydrates as
+ * `kind: "agent"` — `hydrate` defaults it — so a supervised agent and a
+ * harness agent
+ * give the same answer on that axis and one of the two groups gets the wrong
+ * default silently. Being supervised is the axis that actually differs: a
+ * supervised wake costs a whole billed turn, a harness wake appends to one
+ * long session.
+ *
+ * ⚠️ UNSUPERVISED AND UNSET MEANS DELIVER. A room member can have no `agents`
+ * row at all, because `room_members.handle` carries no foreign key, so this
+ * has to answer `false` for a handle it knows nothing about.
+ */
+export function resolveMentionsOnly(
+  stored: number | null,
+  isSupervised: boolean,
+): boolean {
+  // SQLite has no boolean, so any non-zero integer is a yes. Debris must not
+  // read as OFF — that is the direction that keeps burning turns.
+  if (stored !== null) return stored !== 0;
+
+  return isSupervised;
+}

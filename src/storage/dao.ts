@@ -53,6 +53,17 @@ export interface Agent {
    * started with `--no-reply` and holds no `send` tool.
    */
   can_reply: number | null;
+
+  /**
+   * Whether this agent is woken only by a room post that names it, or null
+   * when nobody has chosen (#481).
+   *
+   * 🛑 NULL IS NOT 0. Null means unset and the DEFAULT applies, and the
+   * default is not the same for every agent — a supervised agent wants it on,
+   * a harness agent wants it off. 0 is somebody choosing to be woken by
+   * everything.
+   */
+  mentions_only: number | null;
 }
 
 export interface Message {
@@ -84,6 +95,7 @@ interface AgentRow {
   unread_warned_threshold: number | null;
   context_gate: number | null;
   can_reply: number | null;
+  mentions_only: number | null;
 }
 
 interface MessageRow {
@@ -140,6 +152,7 @@ function hydrate(row: AgentRow): Agent {
     unread_warned_threshold: row.unread_warned_threshold,
     context_gate: row.context_gate,
     can_reply: row.can_reply,
+    mentions_only: row.mentions_only,
   };
 }
 
@@ -244,6 +257,30 @@ export function setAgentCanReply(
   const result = db
     .prepare(`UPDATE agents SET can_reply = ? WHERE handle = ?`)
     .run(canReply, handle);
+
+  return Number(result.changes) > 0;
+}
+
+/**
+ * Record whether this agent is woken only by a room post that names it (#481).
+ *
+ * `null` clears the choice and hands the agent back to its default.
+ *
+ * 🛑 IT RETURNS THE ROW COUNT, for the same reason `setAgentCanReply` does:
+ * an UPDATE against a missing row is a silent no-op, and a room member with no
+ * `agents` row is not hypothetical — `room_members.handle` carries no foreign
+ * key, so `lee-approvals` sits in two rooms with no row at all.
+ */
+export function setAgentMentionsOnly(
+  db: Db,
+  handle: string,
+  mentionsOnly: number | null,
+): boolean {
+  assertLiveDatabase(db, "setAgentMentionsOnly");
+
+  const result = db
+    .prepare(`UPDATE agents SET mentions_only = ? WHERE handle = ?`)
+    .run(mentionsOnly, handle);
 
   return Number(result.changes) > 0;
 }

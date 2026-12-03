@@ -93,3 +93,51 @@ test("the match ignores case on the handle", () => {
   assert.equal(addressesHandle("#Claude1 look", "claude1"), true);
   assert.equal(addressesHandle("#HERE look", "claude1"), true);
 });
+
+// ---------------------------------------------------------------------------
+// resolveMentionsOnly — the stored choice, or the default when there is none
+// ---------------------------------------------------------------------------
+
+const { resolveMentionsOnly } = await import("../../src/messaging/mentions.js");
+
+/**
+ * 🛑 THE DEFAULT CANNOT COME FROM `kind`. Every agent row hydrates as
+ * `kind: "agent"`, because `hydrate` defaults it, so supervised and harness
+ * agents are
+ * indistinguishable on that axis and one group would silently get the wrong
+ * answer. claude2 measured it and blocked the first cut of this.
+ *
+ * The caller supplies `isSupervised` instead, from the registry.
+ */
+
+test("an explicit choice wins over the default, both ways", () => {
+  assert.equal(resolveMentionsOnly(1, false), true);
+  assert.equal(resolveMentionsOnly(0, true), false);
+});
+
+test("unset falls back to the default, which is ON for a supervised agent", () => {
+  assert.equal(resolveMentionsOnly(null, true), true);
+});
+
+test("unset falls back to OFF for an agent nobody supervises", () => {
+  assert.equal(resolveMentionsOnly(null, false), false);
+});
+
+/**
+ * ⚠️ A ROOM MEMBER WITH NO `agents` ROW IS NOT HYPOTHETICAL. `room_members`
+ * carries no foreign key on `handle`, and `lee-approvals` sits in `#mcp` and
+ * `#gate` with no row at all. Such a member reads as unset AND unsupervised,
+ * so it keeps being delivered to — the safe direction.
+ */
+test("a member with no row at all is delivered to", () => {
+  assert.equal(resolveMentionsOnly(null, false), false);
+});
+
+/**
+ * SQLite has no boolean, so any non-zero integer is a yes. Pinned so debris
+ * cannot read as OFF, which would be the direction that keeps burning turns.
+ */
+test("any non-zero stored value is a yes", () => {
+  assert.equal(resolveMentionsOnly(2, false), true);
+  assert.equal(resolveMentionsOnly(-1, false), true);
+});
