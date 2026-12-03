@@ -2161,12 +2161,16 @@ async function stopAgents(target, mode) {
 
   // Refetched either way: a refused stop and a thrown request leave the panel
   // showing a row whose state nobody has re-read.
-  // 🛑 BOTH PAYLOADS, LIKE `setGate`. `fetchLiveAgents` empties the AGENTS
-  // row; the PEERS row reads `state.peers`, which only `fetchWhoami` loads. A
-  // stop that refetched one left the stopped child on its pre-stop
-  // `online: true`, drawing a GREEN dot for a peer that cannot answer (#482).
-  await fetchWhoami();
-  await fetchLiveAgents();
+  // 🛑 BOTH PAYLOADS. `fetchLiveAgents` empties the AGENTS row; the PEERS
+  // row reads `state.peers`, which only `fetchWhoami` loads. A stop that
+  // refetched one left the stopped child on its pre-stop `online: true`,
+  // drawing a GREEN dot for a peer that cannot answer (#482).
+  //
+  // 🛑 allSettled, NOT all, AND NOT A BARE AWAIT. `fetchWhoami` has no catch
+  // of its own, so either of those skips `renderSidebar()` on a `/api/whoami`
+  // failure — which keeps the WHOLE pre-stop sidebar, green dot included, by a
+  // second route. The render must not be downstream of a rejection.
+  await Promise.allSettled([fetchWhoami(), fetchLiveAgents()]);
   renderSidebar();
 }
 

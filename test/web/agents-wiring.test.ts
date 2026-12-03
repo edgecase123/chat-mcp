@@ -157,6 +157,16 @@ test("🛑 the outcome text is the helper's, and app.js reads neither reason nor
  * GREEN dot until an unrelated chat message fired `wake`. lee ruled the row
  * stays with a GREY dot, and the green one IS this ticket's report: "a row
  * that looks like a reachable peer and is not one".
+ *
+ * 🛑 THIS IS A SOURCE-TEXT GUARD AND IT NEVER EXECUTES THE PAGE. It cannot
+ * see the dot's colour. `app.js` has zero exports and this repo has no jsdom,
+ * happy-dom or Vitest (#330), so reading the wiring is the only instrument
+ * available for a claim about this file.
+ *
+ * 🛑 IT ALSO GUARDS THE ORDERING, because the first cut did not and the
+ * broken ordering passed. An awaited `fetchWhoami()` upstream of the render
+ * skips the render on a `/api/whoami` failure, which keeps the whole pre-stop
+ * sidebar — the same defect by a second route. Found by claude1 on PR 504.
  */
 test("🛑 a stop refetches the peers list, not just the live agents", () => {
   // THE DENOMINATOR. `state.peers` has exactly ONE writer, so the assertion
@@ -179,13 +189,55 @@ test("🛑 a stop refetches the peers list, not just the live agents", () => {
 
   assert.match(
     body,
-    /await fetchLiveAgents\(\)/,
+    /fetchLiveAgents\(\)/,
     "stopAgents stopped refetching the agents panel",
   );
   assert.match(
     body,
-    /await fetchWhoami\(\)/,
+    /fetchWhoami\(\)/,
     "stopAgents leaves the peers row on its pre-stop online flag, so the dot stays green",
+  );
+  assert.match(body, /renderSidebar\(\)/, "stopAgents never repaints");
+});
+
+/**
+ * 🛑 THE RENDER MUST NOT SIT DOWNSTREAM OF A REJECTION.
+ *
+ * `fetchLiveAgents` swallows its own failure, so before #482's peers refetch
+ * the repaint always ran. `fetchWhoami` does NOT, so an awaited call — or a
+ * `Promise.all`, which rejects too — throws past `renderSidebar()` and leaves
+ * the entire pre-stop sidebar on screen, green dot included.
+ *
+ * ⚠️ THE PREMISE IS ASSERTED, NOT ASSUMED. If `fetchWhoami` is ever given
+ * the catch `fetchLiveAgents` has, this test fails and the next reader
+ * re-derives whether `allSettled` is still required, instead of inheriting a
+ * constraint whose reason has gone.
+ */
+test("🛑 a failed whoami still repaints the sidebar after a stop", () => {
+  const whoami = fnBody("fetchWhoami");
+
+  assert.doesNotMatch(
+    whoami,
+    /catch/,
+    "fetchWhoami now catches — re-derive whether stopAgents still needs allSettled",
+  );
+
+  const body = fnBody("stopAgents");
+
+  assert.match(
+    body,
+    /Promise\.allSettled\(/,
+    "the stop's two refetches are not settled before the repaint",
+  );
+  assert.doesNotMatch(
+    body,
+    /Promise\.all\(/,
+    "Promise.all rejects when fetchWhoami does, so the repaint is skipped",
+  );
+  assert.doesNotMatch(
+    body,
+    /await fetchWhoami\(\)/,
+    "an awaited fetchWhoami upstream of the render skips the render when /api/whoami fails",
   );
 });
 
