@@ -50,6 +50,13 @@ The decision is one pure function, `suppressesRoomWake` in
 | no `agents` row at all       | —               | **woken**                        |
 | `metadata.kind` is `"human"` | any             | **woken**, flag or no flag       |
 
+🛑 **THE OPERATOR-FACING SWITCH IS NOT BUILT YET.** `dao.setAgentMentionsOnly`
+has no caller in `src/` — no MCP tool, no CLI command, no API route. So
+`mentions_only` is `null` for every real agent today, and **the only axis that
+decides anything is whether the handle is declared in `agents.json`.** The four
+rows above that name `1` or `0` describe state no operator can currently
+produce. Found by claude2 reviewing PR 508.
+
 🛑 **THE DEFAULT CANNOT BE DERIVED FROM `kind`.** `hydrate` defaults every
 agent row to `kind: "agent"`, so a supervised agent and a harness agent give
 the same answer on that axis. Being declared in `~/.chat-mcp/agents.json` is
@@ -95,6 +102,19 @@ the cursor1 build is red                 -> does NOT reach cursor1, no #
 ⚠️ **`dispatch` IS NOT RULED.** The conservative direction is in the code and
 pinned by a test, because dropping a task hand-off in silence costs the work
 itself rather than a turn. Flipping it is a deliberate change to that test.
+
+## Where the counts are visible
+
+| surface              | `notified`       | `suppressed`     | `online_members` |
+| -------------------- | ---------------- | ---------------- | ---------------- |
+| `room_send` MCP tool | yes              | yes              | yes              |
+| `POST /api/messages` | yes              | yes              | yes              |
+| the browser composer | **not rendered** | **not rendered** | **not rendered** |
+
+⚠️ **THE BROWSER READS THE RESPONSE AND USES NONE OF THE THREE.** `app.js`
+parses the payload and renders no count, so the operator's own client still
+shows a bare success for a post that woke nobody. The API half is closed; the
+render is not.
 
 ## The three numbers `room_send` returns
 

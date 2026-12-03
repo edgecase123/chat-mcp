@@ -1007,6 +1007,50 @@ test("🚨 an over-cap room post is a 400, not a 500", async () => {
 });
 
 /** ⚠️ The control. A body at the cap must still post, or the guard is just off. */
+/**
+ * 🚨 `suppressed` IS THE FIELD THAT EXPLAINS A SILENT NON-DELIVERY, and the
+ * web composer is where the operator posts from (#481).
+ *
+ * The failure shape: an unaddressed `chat` post to a room of mentions-only
+ * members succeeds, wakes nobody, and the client is told only `id` and
+ * `sent_at`. There is no number on that surface saying why.
+ *
+ * ⚠️ `notified` AND `online_members` WERE ALREADY MISSING HERE. Two thirds of
+ * this is a pre-existing gap; what is new is the one field whose entire job is
+ * to be read after a zero.
+ *
+ * 🛑 THE BROWSER DOES NOT RENDER THEM YET. `app.js` reads the response and
+ * uses neither, so this closes the API half only. Asserting the payload is
+ * what makes the remaining half a render change rather than a hunt.
+ */
+test("🚨 a room post returns all three delivery counts", async () => {
+  const h = await harness();
+  try {
+    dao.joinRoom(h.db, "#ops", "operator");
+    dao.joinRoom(h.db, "#ops", "peer-a");
+
+    const res = await post(
+      h,
+      "/api/messages",
+      { target: "#ops", body: "hello" },
+      h.origin,
+    );
+
+    assert.equal(res.status, 200);
+    const payload = (await res.json()) as Record<string, unknown>;
+
+    assert.deepEqual(
+      Object.keys(payload).sort(),
+      ["id", "notified", "online_members", "sent_at", "suppressed"].sort(),
+      "the whole shape, so a dropped key cannot pass unseen",
+    );
+    assert.equal(payload.notified, 1, "peer-a, and not the sender");
+    assert.equal(payload.suppressed, 0, "nobody here is supervised");
+  } finally {
+    close(h);
+  }
+});
+
 test("🚨 control — a room post AT the cap still succeeds", async () => {
   const h = await harness();
   try {
