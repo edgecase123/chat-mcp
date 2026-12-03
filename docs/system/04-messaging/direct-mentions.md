@@ -50,12 +50,35 @@ The decision is one pure function, `suppressesRoomWake` in
 | no `agents` row at all       | —               | **woken**                        |
 | `metadata.kind` is `"human"` | any             | **woken**, flag or no flag       |
 
-🛑 **THE OPERATOR-FACING SWITCH IS NOT BUILT YET.** `dao.setAgentMentionsOnly`
-has no caller in `src/` — no MCP tool, no CLI command, no API route. So
-`mentions_only` is `null` for every real agent today, and **the only axis that
-decides anything is whether the handle is declared in `agents.json`.** The four
-rows above that name `1` or `0` describe state no operator can currently
-produce. Found by claude2 reviewing PR 508.
+## Setting it, and reading back which layer decided
+
+**`POST /api/mentions-only` is the operator's switch, one agent at a time.**
+
+```
+{ handle, mentions_only: 1 }      wake me only when a post names me
+{ handle, mentions_only: 0 }      wake me for everything
+{ handle, mentions_only: null }   clear it, so the computed default applies
+```
+
+🛑 **THE OPERATOR'S SWITCH, NOT THE AGENT'S.** There is deliberately no MCP
+tool, so an agent cannot choose its own wake rule and therefore cannot opt out
+of a review a sibling sends it.
+
+**Each peer row in `/api/whoami` carries the resolved answer**, because one of
+the two inputs is `agents.json` and the page cannot read a state-directory
+file.
+
+| field                     | meaning                                         |
+| ------------------------- | ----------------------------------------------- |
+| `mentions_only`           | the STORED value: `1`, `0`, or `null` for unset |
+| `mentions_only_effective` | the rule the agent is actually woken by         |
+| `mentions_only_source`    | `override`, `supervised`, or `default`          |
+
+⚠️ **BOTH THE STORED AND THE EFFECTIVE VALUE ARE ON THE WIRE, and they answer
+different questions.** `mentions_only: null` with
+`mentions_only_effective: true` is a supervised default, so "clear the
+override" there is a no-op. A control that saw only the effective rule could
+not tell the two apart.
 
 🛑 **THE DEFAULT CANNOT BE DERIVED FROM `kind`.** `hydrate` defaults every
 agent row to `kind: "agent"`, so a supervised agent and a harness agent give
@@ -178,13 +201,14 @@ completes to `#claude1 `, wherever the caret sits.
 
 ## Source files
 
-| File                             | Role                                                           |
-| -------------------------------- | -------------------------------------------------------------- |
-| `src/messaging/mentions.ts`      | `addressesHandle`, `resolveMentionsOnly`, `suppressesRoomWake` |
-| `src/messaging/room-send.ts`     | the seam, the registry read, and the three counts              |
-| `src/shim/tools/room_send.ts`    | puts `suppressed` on the wire for an agent                     |
-| `src/supervise/registrations.ts` | `agents.json`, which answers "is this handle supervised"       |
-| `web/assets/logic.js`            | the composer's tag completion                                  |
+| File                             | Role                                                                 |
+| -------------------------------- | -------------------------------------------------------------------- |
+| `src/messaging/mentions.ts`      | `addressesHandle`, `resolveMentionsOnly`, `suppressesRoomWake`       |
+| `src/messaging/room-send.ts`     | the seam, the registry read, and the three counts                    |
+| `src/shim/tools/room_send.ts`    | puts `suppressed` on the wire for an agent                           |
+| `src/supervise/registrations.ts` | `agents.json` + `isSupervisedIn`, which answers "is this supervised" |
+| `src/cli/web/server.ts`          | `POST /api/mentions-only`, and the three `whoami` peer fields        |
+| `web/assets/logic.js`            | the composer's tag completion                                        |
 
 ## Related docs
 

@@ -223,6 +223,20 @@ export function registrationFor(handle: string): AgentRegistration | null {
 }
 
 /**
+ * Does `agents.json` declare this handle, so a supervisor starts it?
+ *
+ * 🛑 THE CONFIG IS A PARAMETER, NOT A READ. Every caller already holds one,
+ * and `registrationFor` re-reads the file per call — which is why `whoami`
+ * reads once and passes it down a `peers.map`.
+ */
+export function isSupervisedIn(
+  config: RegistrationConfig,
+  handle: string,
+): boolean {
+  return config.agents[handle] !== undefined;
+}
+
+/**
  * Store `handle`'s pair, replacing any record it already had.
  *
  * 🛑 REPLACED, NOT MERGED. Both fields are required, so a merge could only

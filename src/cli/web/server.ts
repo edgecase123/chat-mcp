@@ -65,8 +65,10 @@ import {
   realContainedDir,
   resolveHintQuery,
 } from "./file-hints.js";
+import { resolveMentionsOnly } from "../../messaging/mentions.js";
 import {
   RegistrationInputError,
+  isSupervisedIn,
   readRegistrations,
   readRegistrationsOrEmpty,
   registerAgent,
@@ -1178,6 +1180,43 @@ export function reportsContextOf(
   return stored === undefined ? null : reportsContextFor(stored.vendor);
 }
 
+/** Which layer decided a peer's mentions-only rule. `gateFields`' vocabulary. */
+export type MentionsOnlySource = "override" | "supervised" | "default";
+
+/**
+ * The mentions-only rule a peer is ACTUALLY woken by, and the layer that
+ * answered — #481 slice 5.
+ *
+ * 🛑 RESOLVED HERE BECAUSE ONE INPUT IS `agents.json`, which the page cannot
+ * read. Same reason `reports_context` and `vendor` resolve in this handler.
+ *
+ * ⚠️ THE STORED VALUE STAYS ON THE WIRE TOO, inside the row spread. A control
+ * that saw only the effective rule could not tell a supervised default from an
+ * override, so "clear the override" would look like it did nothing.
+ */
+function mentionsOnlyFields(
+  config: RegistrationConfig,
+  agent: { handle: string; mentions_only: number | null },
+): {
+  mentions_only_effective: boolean;
+  mentions_only_source: MentionsOnlySource;
+} {
+  const supervised = isSupervisedIn(config, agent.handle);
+
+  return {
+    mentions_only_effective: resolveMentionsOnly(
+      agent.mentions_only,
+      supervised,
+    ),
+    mentions_only_source:
+      agent.mentions_only !== null
+        ? "override"
+        : supervised
+          ? "supervised"
+          : "default",
+  };
+}
+
 /**
  * The vendor a peer row is labelled with, or `null` when neither source knows
  * (#482 slice 2b).
@@ -1261,6 +1300,10 @@ function handleWhoami(res: ServerResponse, ctx: RouteContext): void {
       // layer it came from. Resolved here for the same reason as the ramp:
       // the three-layer rule has one home and the browser cannot import it.
       ...gateFields(ctx.db, a.handle),
+      // #481 slice 5 — the rule this peer is woken by, for the row's menu
+      // entry. The toggle needs the effective value to render a checkmark and
+      // the stored one to know whether clearing is a no-op.
+      ...mentionsOnlyFields(registrations, a),
     })),
     rooms: myRooms.map((r) => ({
       ...r,
