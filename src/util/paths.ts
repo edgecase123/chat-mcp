@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import {
   mkdirSync,
   chmodSync,
@@ -298,7 +298,19 @@ export function uploadPathFor(token: string, name: string): string {
   assertUploadToken(token);
   assertUploadName(name);
 
-  return join(uploadsDir(), token, name);
+  const abs = resolve(join(uploadsDir(), token, name));
+
+  // 🛑 THE PREDICATE ABOVE IS A BLOCKLIST; THIS IS THE ALLOWLIST. A blocklist
+  // can be outrun by a spelling nobody enumerated, and `stateDir()` holds the
+  // api token, `agents.json` and the sockets — so an escape is privilege
+  // escalation, not an untidy filename. No name the predicate admits reaches
+  // this throw today; the test asserts the PROPERTY, not the branch. Same
+  // shape as `assertProjectDirOutsideState`, asked the other way round.
+  if (!abs.startsWith(resolve(uploadsDir()) + sep)) {
+    throw new Error(`Invalid upload name: ${JSON.stringify(name)}`);
+  }
+
+  return abs;
 }
 
 export function ensureUploadDir(token: string): string {
@@ -340,11 +352,23 @@ function assertUploadToken(token: string): void {
  */
 const UPLOAD_NAME_SEPARATORS = /[/\\\0]/;
 
+/**
+ * 🛑 255 BYTES, NOT 255 CHARACTERS. The limit a filesystem enforces is on the
+ * encoded name, so one emoji costs four of it.
+ *
+ * ⚠️ MEASURED, because it is a 500 otherwise: `writeFileSync` on a 256-byte
+ * name throws `ENAMETOOLONG` and 255 writes fine. A name that long is
+ * `basename`-equal and carries no separator, so every other rule here passes
+ * it straight through to the write.
+ */
+const UPLOAD_NAME_MAX_BYTES = 255;
+
 function assertUploadName(name: string): void {
   const bad =
     name === "" ||
     name === "." ||
     name === ".." ||
+    Buffer.byteLength(name, "utf8") > UPLOAD_NAME_MAX_BYTES ||
     UPLOAD_NAME_SEPARATORS.test(name);
 
   if (bad) {

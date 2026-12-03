@@ -355,3 +355,65 @@ test("a GET on the upload route is not a read surface", async (t) => {
 
   assert.notEqual(res.status, 200);
 });
+
+/**
+ * 🛑 A 400, NOT A 500. The name is `basename`-equal and separator-free, so it
+ * passes every other rule and reaches `writeFileSync`, which throws
+ * `ENAMETOOLONG`. An unhandled throw in the route is a 500 with no body.
+ */
+test("🛑 a name over 255 bytes is refused with a 400 and writes nothing", async (t) => {
+  const h = await harness();
+  t.after(() => close(h));
+  const before = savedFiles().length;
+  const res = await upload(h, "x".repeat(256), "payload");
+
+  assert.equal(res.status, 400);
+  assert.equal(savedFiles().length, before);
+});
+
+/**
+ * 🛑 `searchParams.get` DECODES LENIENTLY AND `decodeURIComponent` DOES NOT.
+ * A malformed escape throws `URIError` in the latter, BEFORE any predicate can
+ * see a name — so the route's choice of `searchParams` is load-bearing, not a
+ * style preference. This test is what stops a later "tidy-up" swapping it for
+ * a decode and turning every malformed query into a 500.
+ *
+ * ⚠️ `%zz` IS A LITERAL FILENAME HERE, not a traversal. It stays inside the
+ * token dir, which is why it is a 200 rather than a refusal.
+ */
+test("🛑 a malformed percent-escape in the name is NOT a 500", async (t) => {
+  const h = await harness();
+  t.after(() => close(h));
+  const res = await fetch(`${h.origin}/api/uploads?name=%zz`, {
+    method: "POST",
+    headers: { Origin: h.origin, Cookie: COOKIE },
+    body: "payload",
+  });
+
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { name?: string; path?: string };
+  assert.equal(body.name, "%zz");
+  assert.ok(
+    (body.path as string).startsWith(`${uploadsDir()}/`),
+    `${body.path} is not under ${uploadsDir()}`,
+  );
+});
+
+/**
+ * 🛑 THE CONTROL FOR THE TEST ABOVE. `%2e%2e%2f` is a WELL-FORMED escape, so
+ * `searchParams.get` decodes it to `../` and the name predicate refuses it.
+ * Without this, "lenient decoding" would read as "no decoding at all".
+ */
+test("🛑 a well-formed escape IS decoded, so %2e%2e%2f is refused as traversal", async (t) => {
+  const h = await harness();
+  t.after(() => close(h));
+  const before = savedFiles().length;
+  const res = await fetch(`${h.origin}/api/uploads?name=%2e%2e%2fescape.txt`, {
+    method: "POST",
+    headers: { Origin: h.origin, Cookie: COOKIE },
+    body: "payload",
+  });
+
+  assert.equal(res.status, 400);
+  assert.equal(savedFiles().length, before);
+});

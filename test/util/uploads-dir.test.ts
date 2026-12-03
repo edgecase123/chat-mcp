@@ -135,3 +135,84 @@ test("🛑 the uploads dir is 0700, and the chmod is not left to the umask", () 
 
   assert.equal(statSync(dir).mode & 0o777, STATE_DIR_MODE);
 });
+
+/**
+ * 🛑 A LONG NAME IS `basename`-EQUAL AND CARRIES NO SEPARATOR, so every other
+ * rule here passes it straight to the write, where it is an `ENAMETOOLONG`
+ * THROW rather than a refusal.
+ *
+ * ⚠️ THE CONTROL AT 255 IS WHAT MAKES THE LIMIT A LIMIT. Without it a guard
+ * that refused every name would pass the refusal case alone.
+ */
+test("🛑 a 256-byte name is refused, and 255 is accepted", () => {
+  const t = newUploadToken();
+
+  assert.throws(() => uploadPathFor(t, "x".repeat(256)), /Invalid upload name/);
+  assert.equal(
+    uploadPathFor(t, "x".repeat(255)),
+    join(uploadsDir(), t, "x".repeat(255)),
+  );
+});
+
+/**
+ * 🛑 BYTES, NOT CHARACTERS, AND THIS IS THE ONLY TEST THAT SEPARATES THEM.
+ * 64 emoji is 64 code points and 256 UTF-8 bytes, so a `name.length` check
+ * admits it and the filesystem then refuses it.
+ */
+test("🛑 the limit counts UTF-8 BYTES — 64 emoji is 256 bytes and is refused", () => {
+  const name = "\u{1F600}".repeat(64);
+
+  assert.equal(Buffer.byteLength(name, "utf8"), 256);
+  assert.ok(name.length < 256, "the test name is not shorter in code units");
+  assert.throws(
+    () => uploadPathFor(newUploadToken(), name),
+    /Invalid upload name/,
+  );
+});
+
+/**
+ * 🛑 THIS ASSERTS THE PROPERTY, NOT A BRANCH. `uploadPathFor` holds a name
+ * blocklist AND a resolved-path allowlist, and no name the blocklist admits
+ * reaches the allowlist's throw today. A test driving that throw would be
+ * asserting unreachable code; what matters is that NEITHER guard can be
+ * loosened without a hostile name escaping, and that is what this measures.
+ *
+ * ⚠️ IT PRINTS ITS OWN DENOMINATOR. A corpus that silently shrank to one row
+ * would otherwise report clean.
+ */
+test("🛑 every hostile name either THROWS or resolves under the uploads dir", () => {
+  const hostile = [
+    "../escape.txt",
+    "../../../../etc/passwd",
+    "..",
+    ".",
+    "",
+    "a/b.txt",
+    "..\\escape.txt",
+    "a\0b.txt",
+    "%2e%2e%2fescape.txt",
+    "....//escape.txt",
+    "x".repeat(256),
+    "\u{1F600}".repeat(64),
+    "notes.txt",
+  ];
+  const root = join(uploadsDir(), "/");
+  let checked = 0;
+
+  for (const name of hostile) {
+    checked += 1;
+    let path: string | null = null;
+    try {
+      path = uploadPathFor(newUploadToken(), name);
+    } catch {
+      continue;
+    }
+    assert.ok(
+      path.startsWith(root),
+      `${JSON.stringify(name)} resolved to ${path}, outside ${root}`,
+    );
+  }
+
+  assert.equal(checked, hostile.length);
+  assert.equal(hostile.length, 13);
+});

@@ -55,12 +55,30 @@ POST /api/uploads?name=<encoded filename>
               "name": "notes.txt" }
 ```
 
-| status | when                                                                      |
-| ------ | ------------------------------------------------------------------------- |
-| `400`  | no `name`, an empty body, or a name carrying `/`, `\`, a NUL, `.` or `..` |
-| `401`  | no api credential                                                         |
-| `403`  | a `read`-only credential, or a cross-origin post                          |
-| `413`  | over the cap, with `max_bytes` in the body                                |
+| status | when                                                                  |
+| ------ | --------------------------------------------------------------------- |
+| `400`  | no `name`, an empty body, or a name the sanitiser refuses — see below |
+| `401`  | no api credential                                                     |
+| `403`  | a `read`-only credential, or a cross-origin post                      |
+| `413`  | over the cap, with `max_bytes` in the body                            |
+
+## The filename sanitiser
+
+**The name arrives from the browser, so it is attacker-controlled text.** It is REFUSED, never repaired — a silently rewritten name means the path the composer shows is not the path that was asked for.
+
+| refused                  | why                                                           |
+| ------------------------ | ------------------------------------------------------------- |
+| `/`, `\` or a NUL        | a separator traverses; a NUL truncates a path in a C API      |
+| `""`, `.`, `..`          | all three are `basename`-equal, so the rule above misses them |
+| over **255 UTF-8 bytes** | `writeFileSync` throws `ENAMETOOLONG`, which would be a `500` |
+
+🛑 **The length limit counts BYTES, not characters.** One emoji costs four of the 255, so a `name.length` check admits a name the filesystem then refuses.
+
+🛑 **A resolved-path allowlist decides whether to write, not the blocklist above.** `resolve(...).startsWith(uploadsDir() + sep)` cannot be outrun by a spelling nobody enumerated, and `stateDir()` holds the api token, `agents.json` and the sockets — so an escape would be privilege escalation rather than an untidy filename. No name the blocklist admits reaches it today; the test asserts that property rather than driving the branch.
+
+⚠️ **The name is read with `searchParams.get`, and that choice is load-bearing.** It decodes leniently, so `%zz` becomes the literal filename `%zz`. `decodeURIComponent` throws `URIError` on the same input, before any predicate can see a name, which would turn a malformed query into a `500`. A well-formed `%2e%2e%2f` still decodes to `../` and is refused as traversal.
+
+⚠️ **A leading dot is allowed.** `.bashrc` as an upload name is ugly, not dangerous — it lands inside `uploads/<token>/` either way.
 
 **No multipart parser.** One file per request, the name in the query, the bytes as the body. A dependency would buy nothing: the browser loops and posts each file itself.
 
