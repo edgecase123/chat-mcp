@@ -59,6 +59,7 @@ listed here will not be found. Add the row in the same commit as the page.
 | [settings-modal.md](06-interfaces/settings-modal.md)       | Where operator configuration lives in the dashboard, why it is a modal and not a sidebar card, and why the tabs are a list                          |
 | [command-sheets.md](06-interfaces/command-sheets.md)       | The two inventories `/help`, `/cheat-sheet` and `/cli-commands` print, which one carries a copy button, and how the names are kept from going stale |
 | [peer-vendor-label.md](06-interfaces/peer-vendor-label.md) | Which CLI a Peers row says a peer is running, why a declared vendor beats a detected one, and why the shim writes it twice                          |
+| [dropping-files.md](06-interfaces/dropping-files.md)       | What a file drop puts in the composer, why a plain file drop has to upload the bytes, and where an upload lands on disk                             |
 
 ### [07 — Operations](07-operations/)
 
