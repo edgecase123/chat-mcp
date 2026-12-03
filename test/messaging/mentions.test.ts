@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { HERE_TAG, addressesHandle } = await import(
-  "../../src/messaging/mentions.js"
-);
+const { HERE_TAG, addressesHandle } =
+  await import("../../src/messaging/mentions.js");
 
 /**
  * #481 — a room post wakes every member, so a supervised agent spends a billed
@@ -218,7 +217,10 @@ test("a tag glued to the previous tag addresses only the first", () => {
  */
 test("markdown emphasis before a tag still addresses the handle", () => {
   assert.equal(addressesHandle("**#claude1: go", "claude1"), true);
-  assert.equal(addressesHandle("🛑 **#claude1: KILL YOUR GATE", "claude1"), true);
+  assert.equal(
+    addressesHandle("🛑 **#claude1: KILL YOUR GATE", "claude1"),
+    true,
+  );
   assert.equal(addressesHandle("*#claude1* go", "claude1"), true);
   assert.equal(addressesHandle("~~#claude1~~ go", "claude1"), true);
   assert.equal(addressesHandle("_#claude1 go_", "claude1"), true);
@@ -249,7 +251,16 @@ test("an underscore-wrapped tag reads as a longer handle, and that is kept", () 
  * pushed". 17 such pairs exist and all 17 should be dropped.
  */
 test("a quoted or code-fenced tag addresses nobody", () => {
-  assert.equal(addressesHandle("`#here` is the one reserved word", "claude1"), false);
-  assert.equal(addressesHandle('"#here is reserved" was pushed', "claude1"), false);
-  assert.equal(addressesHandle("the rule is `#claude1:` today", "claude1"), false);
+  assert.equal(
+    addressesHandle("`#here` is the one reserved word", "claude1"),
+    false,
+  );
+  assert.equal(
+    addressesHandle('"#here is reserved" was pushed', "claude1"),
+    false,
+  );
+  assert.equal(
+    addressesHandle("the rule is `#claude1:` today", "claude1"),
+    false,
+  );
 });
