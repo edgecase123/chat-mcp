@@ -236,6 +236,28 @@ test("🛑 the cap is read from the environment, not baked in at import", () => 
   assert.equal(uploadMaxBytes(), 1024);
 });
 
+/**
+ * 🛑 THE BROWSER CANNOT GUESS THE CAP, so it is served. A drop uses it to
+ * refuse a doomed upload before sending megabytes, and `uploadRefusal` in
+ * `logic.js` treats an absent cap as "refuse nothing" — so a missing key here
+ * silently turns the client-side check off rather than breaking anything.
+ *
+ * ⚠️ IT ASSERTS THE SERVED VALUE EQUALS THIS FILE'S OWN 1024, not merely that
+ * the key exists. A hardcoded 10 MB in the payload would pass a presence check.
+ */
+test("🛑 /api/whoami serves the upload cap, and it is the one the route enforces", async (t) => {
+  const h = await harness();
+  t.after(() => close(h));
+  const res = await fetch(`${h.origin}/api/whoami`, {
+    headers: { Cookie: COOKIE },
+  });
+
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { upload_max_bytes?: number };
+  assert.equal(body.upload_max_bytes, uploadMaxBytes());
+  assert.equal(body.upload_max_bytes, 1024);
+});
+
 test("🛑 a traversing name is refused and writes nothing outside the uploads dir", async (t) => {
   const h = await harness();
   t.after(() => close(h));

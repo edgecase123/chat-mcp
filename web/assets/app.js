@@ -33,7 +33,7 @@ import {
   pathSuggestionsFor,
   pathsFromUriList,
   dropInsertText,
-  dropNameText,
+  uploadRefusal,
   clearConfirmText,
   clearResultText,
   gaugeDisplay,
@@ -178,6 +178,8 @@ const state = {
   // The project folder and home, from /api/whoami. A dropped file's path is
   // shown relative to these.
   roots: null,
+  // The server's upload cap, so a doomed drop is refused before it is sent.
+  uploadMaxBytes: null,
   theme: null, // set below
   //
   // 🛑 IT LIVES HERE AND NOT IN THE DOM. A peer event no longer reaches the
@@ -513,6 +515,7 @@ async function fetchWhoami() {
   state.rooms = data.rooms;
   state.discoverRooms = data.discoverRooms;
   state.roots = data.roots ?? null;
+  state.uploadMaxBytes = data.upload_max_bytes ?? null;
   state.gateDefault = data.context_gate_default ?? null;
   state.capabilities = data.capabilities ?? [];
   el.myHandle.textContent = `${data.handle} · v${data.version}`;
@@ -3585,7 +3588,15 @@ function wireFileDrop() {
     // Without this the browser NAVIGATES to the dropped file and the page is
     // gone, unsent message and all.
     e.preventDefault();
-    insertDroppedPaths(e.dataTransfer);
+    // 🛑 EVERYTHING IS READ OFF `dataTransfer` HERE, SYNCHRONOUSLY, AND THIS
+    // LISTENER IS NOT `async` ON PURPOSE. A browser may neuter the
+    // `DataTransfer` once the event turn ends, so an upload that awaited first
+    // and read `.files` after would find it empty.
+    const uriList =
+      e.dataTransfer.getData("text/uri-list") ||
+      e.dataTransfer.getData("text/plain");
+    const files = Array.from(e.dataTransfer.files ?? []);
+    void handleDrop(uriList, files);
   });
 }
 
@@ -3594,31 +3605,97 @@ function carriesFiles(e) {
   return Array.from(e.dataTransfer?.types ?? []).includes("Files");
 }
 
-function insertDroppedPaths(dt) {
-  const paths = pathsFromUriList(
-    dt.getData("text/uri-list") || dt.getData("text/plain"),
-  );
+/**
+ * 🛑 TWO DRAG SHAPES, AND ONLY ONE OF THEM NEEDS AN UPLOAD.
+ *
+ * Finder and VS Code put `file:///...` on `text/uri-list`, which is a real
+ * local path and goes straight into the composer. A plain browser file drop
+ * carries no path at all — only `File.name` — so its BYTES are uploaded and
+ * the composer shows where the server saved them (#507).
+ */
+async function handleDrop(uriList, files) {
+  const paths = pathsFromUriList(uriList);
 
-  if (paths.length === 0) {
-    // 🛑 THE NAME IS WHAT A FILE DROP ACTUALLY CARRIES, so insert that rather
-    // than nothing. A warning over an empty composer left the gesture looking
-    // broken when it had delivered everything the browser allows.
-    const names = Array.from(dt.files ?? []).map((f) => f.name);
-    if (names.length === 0) {
-      toast("nothing droppable in that drop", "warn");
-
-      return;
-    }
-
-    insertAtCaret(`${dropNameText(names)} `);
-    toast("name only — the browser does not reveal the path", "info");
+  if (paths.length > 0) {
+    insertPathsAtCaret(paths);
 
     return;
   }
 
+  if (files.length === 0) {
+    toast("nothing droppable in that drop", "warn");
+
+    return;
+  }
+
+  await uploadDroppedFiles(files);
+}
+
+function insertPathsAtCaret(paths) {
   insertAtCaret(
     `${dropInsertText(paths, state.roots ?? { cwd: "", home: "" })} `,
   );
+}
+
+/**
+ * Upload each dropped file and insert the paths they were saved at.
+ *
+ * 🛑 THE CAP IS CHECKED BEFORE SENDING, and the server checks it again. A
+ * browser that uploads megabytes before being refused reads the refusal as a
+ * transport error, which is what `tooLarge` in `server.ts` records.
+ *
+ * 🛑 AND THE IN-FLIGHT CLASS COMES OFF IN A `finally`. An upload that throws
+ * would otherwise leave the page looking busy for the rest of the session.
+ */
+async function uploadDroppedFiles(files) {
+  const sendable = [];
+  for (const file of files) {
+    const why = uploadRefusal(file, state.uploadMaxBytes);
+    if (why) toast(why, "warn");
+    else sendable.push(file);
+  }
+  if (sendable.length === 0) return;
+
+  el.app.classList.add("is-uploading");
+  try {
+    const saved = [];
+    for (const file of sendable) {
+      const path = await uploadOne(file);
+      if (path !== null) saved.push(path);
+    }
+    if (saved.length > 0) insertPathsAtCaret(saved);
+  } finally {
+    el.app.classList.remove("is-uploading");
+  }
+}
+
+/** The saved path, or null once the failure has been reported. */
+async function uploadOne(file) {
+  try {
+    const res = await fetch(
+      `/api/uploads?name=${encodeURIComponent(file.name)}`,
+      { method: "POST", body: file },
+    );
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      // The server's own words when it gave any, because "could not upload"
+      // alone does not say whether to retry or to pick a smaller file.
+      toast(
+        body.error
+          ? `could not upload ${file.name} — ${body.error}`
+          : `could not upload ${file.name}`,
+        "warn",
+      );
+
+      return null;
+    }
+
+    return body.path ?? null;
+  } catch (e) {
+    toast(`could not upload ${file.name} — ${e.message}`, "warn");
+
+    return null;
+  }
 }
 
 /**

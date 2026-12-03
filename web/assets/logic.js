@@ -1019,32 +1019,71 @@ function relativeTo(abs, root) {
  * prose read by a person rather than a shell, so this is a known limit and
  * not a bug to work around with quoting nobody asked for.
  */
-/**
- * The text a drop inserts when the browser handed over no path.
- *
- * 🛑 A BROWSER FILE DROP CARRIES `File.name` AND NOTHING ELSE. Measured on a
- * real Finder drag of "Screenshot 2026-10-20 at 7.15.09 PM.png": no
- * `text/uri-list`, no `text/plain`, so there is no path to insert and there
- * never will be from that gesture.
- *
- * ⚠️ QUOTED WHEN IT CONTAINS A SPACE, unlike `dropInsertText`. A name is the
- * whole token here, so two unquoted names with spaces cannot be told apart.
- * A path keeps its directory separators to lean on and does not need this.
- *
- * 🛑 AND AN EMBEDDED QUOTE IS ESCAPED, because a filename may contain one —
- * `touch 'two "q" .png'` succeeds on macOS. Quoting without escaping ends the
- * token early, so two names become unreadable as a pair. Raised by claude1.
- */
-export function dropNameText(names) {
-  return names
-    .map((name) =>
-      /\s|"/.test(name) ? `"${name.replace(/"/g, '\\"')}"` : name,
-    )
-    .join(" ");
-}
-
 export function dropInsertText(paths, roots) {
   return paths.map((p) => droppedPathValue(p, roots)).join(" ");
+}
+
+/** The unit boundaries a person reads in, largest first. */
+const BYTE_UNITS = [
+  ["MB", 1024 * 1024],
+  ["KB", 1024],
+];
+
+/**
+ * A byte count in the unit a person would say it in.
+ *
+ * ⚠️ ONE DECIMAL PLACE, AND A TRAILING `.0` DROPPED. Whole-number rounding
+ * produces "10 MB is over the 10 MB limit", which reads as a bug rather than
+ * as a refusal.
+ */
+export function humanBytes(n) {
+  for (const [unit, size] of BYTE_UNITS) {
+    if (n >= size) {
+      return `${Number((n / size).toFixed(1))} ${unit}`;
+    }
+  }
+
+  return `${n} ${n === 1 ? "byte" : "bytes"}`;
+}
+
+/**
+ * Why this dropped file cannot be uploaded, or null when it can.
+ *
+ * 🛑 THE SERVER IS THE AUTHORITY AND THIS IS ONLY A SHORTCUT. It saves sending
+ * bytes that `handleUpload` would refuse, and a browser that uploads megabytes
+ * before being told no reads the refusal as a transport error.
+ *
+ * 🛑 SO AN UNKNOWN CAP REFUSES NOTHING. `max` arrives from `/api/whoami`, so it
+ * is absent until that lands and after a failed fetch. Refusing on an unknown
+ * limit would break every drop on a slow boot.
+ *
+ * ⚠️ THE COMPARISON IS `>` AND NOT `>=`, matching `handleUpload`, which refuses
+ * only a total that EXCEEDS the cap. A file exactly at the limit uploads.
+ */
+export function uploadRefusal(file, max) {
+  if (file.size === 0) {
+    return `${file.name} is empty — nothing to upload`;
+  }
+
+  if (!(typeof max === "number" && Number.isFinite(max) && max > 0)) {
+    return null;
+  }
+
+  if (file.size > max) {
+    // 🛑 TWO EQUAL NUMBERS READ AS A BUG, NOT A REFUSAL. One decimal place is
+    // not enough to separate 10.04 MB from a 10 MB cap, so when the rendered
+    // pair collides the exact byte counts are used instead.
+    const over = humanBytes(file.size);
+    const cap = humanBytes(max);
+    const pair =
+      over === cap
+        ? `${file.size} bytes — the limit is ${max} bytes`
+        : `${over} — the limit is ${cap}`;
+
+    return `${file.name} is ${pair}`;
+  }
+
+  return null;
 }
 
 // ── /clear ───────────────────────────────────────────────────────────────

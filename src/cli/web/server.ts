@@ -1274,6 +1274,11 @@ function handleWhoami(res: ServerResponse, ctx: RouteContext): void {
     // already lists directories under both through /api/files, so this adds
     // no reach it did not have.
     roots: defaultRoots(),
+    // #507 — the upload cap, SERVED rather than hardcoded in the browser, for
+    // `reportsContextOf`'s reason: it comes from the environment and the page
+    // cannot read that. A drop uses it to refuse a doomed upload before
+    // sending megabytes; `handleUpload` enforces it either way.
+    upload_max_bytes: uploadMaxBytes(),
   });
 }
 
