@@ -149,6 +149,47 @@ test("🛑 the outcome text is the helper's, and app.js reads neither reason nor
 });
 
 /**
+ * 🛑 A STOP MUST REFETCH THE PEERS LIST, NOT ONLY THE AGENTS PANEL (#482).
+ *
+ * `fetchLiveAgents` writes `state.agents`, so the AGENTS row goes on a stop.
+ * The PEERS row is built from `state.peers`, which nothing on the stop path
+ * re-read — so the stopped child kept its pre-stop `online: true` and drew a
+ * GREEN dot until an unrelated chat message fired `wake`. lee ruled the row
+ * stays with a GREY dot, and the green one IS this ticket's report: "a row
+ * that looks like a reachable peer and is not one".
+ */
+test("🛑 a stop refetches the peers list, not just the live agents", () => {
+  // THE DENOMINATOR. `state.peers` has exactly ONE writer, so the assertion
+  // below names the real loader rather than a function that merely exists.
+  const writes = APP_CODE.match(/state\.peers = /g);
+
+  assert.notEqual(writes, null, "nothing writes state.peers any more");
+  assert.equal(
+    writes!.length,
+    1,
+    `state.peers is written in ${writes!.length} places, so one refetch cannot cover it`,
+  );
+  assert.match(
+    fnBody("fetchWhoami"),
+    /state\.peers = /,
+    "fetchWhoami is no longer the function that loads the peers list",
+  );
+
+  const body = fnBody("stopAgents");
+
+  assert.match(
+    body,
+    /await fetchLiveAgents\(\)/,
+    "stopAgents stopped refetching the agents panel",
+  );
+  assert.match(
+    body,
+    /await fetchWhoami\(\)/,
+    "stopAgents leaves the peers row on its pre-stop online flag, so the dot stays green",
+  );
+});
+
+/**
  * ⚠️ A PANEL THAT IS NEVER REFETCHED SHOWS A STOPPED AGENT AS RUNNING. The
  * periodic refresh is what makes the list a reading rather than a snapshot of
  * page load.
