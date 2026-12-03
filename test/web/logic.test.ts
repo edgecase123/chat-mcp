@@ -738,7 +738,7 @@ test('\u{1f6d1} "#here" is labelled "everyone", NOT "room"', () => {
 });
 
 test('"#here" keeps its "#" like any other name', () => {
-  assert.equal(accept("#he", 3)!.insert, "#here: ", "opening the post");
+  assert.equal(accept("#he", 3)!.insert, "#here ", "opening the post");
   assert.equal(accept("tell #he", 8)!.insert, "tell #here ", "mid-sentence");
 });
 
@@ -776,17 +776,12 @@ test("a prefix that matches nothing returns null, not an empty list", () => {
   assert.equal(accept("#zzz", 4), null);
 });
 
-test('🛑 BOTH keep the "#". Only the ADDRESSEE gains the colon.', () => {
-  assert.equal(
-    accept("#gat", 4)!.insert,
-    "#gate ",
-    "a room is referenced, not addressed",
-  );
-  assert.equal(
-    accept("#clau", 5)!.insert,
-    "#claude1: ",
-    "a peer is addressed, so the tag is complete",
-  );
+test('🛑 BOTH keep the "#", and NEITHER gains a colon.', () => {
+  // lee ruled the composer's colon away on 2026-12-02 (#481). The matcher
+  // never needed one — the token it looks for is `#<handle>` — so the colon
+  // was a convention the picker typed on the human's behalf and nothing read.
+  assert.equal(accept("#gat", 4)!.insert, "#gate ", "a room");
+  assert.equal(accept("#clau", 5)!.insert, "#claude1 ", "a peer");
 });
 
 test("🛑 accepting mid-token consumes the WHOLE word, leaving no orphan letters", () => {
@@ -862,7 +857,7 @@ test("duplicate handles are listed once", () => {
 });
 
 test("a caret past the end of the value does not throw", () => {
-  assert.equal(accept("#clau", 999)!.insert, "#claude1: ");
+  assert.equal(accept("#clau", 999)!.insert, "#claude1 ");
   assert.equal(mentionTokenAt("", 5), null);
 });
 
@@ -892,7 +887,7 @@ test("Enter ACCEPTS a half-typed name", () => {
 test('\u{1f6d1} A PEER KEEPS THE "#" ON ACCEPT, same as a room', () => {
   // lee, 2026-11-26. The "#" stopped being only a trigger: the addressing
   // rule makes "#claude1" the form you want in the line, not "claude1".
-  assert.equal(accept("#clau", 5)!.insert, "#claude1: ");
+  assert.equal(accept("#clau", 5)!.insert, "#claude1 ");
   assert.equal(accept("tell #clau now", 9)!.insert, "tell #claude1 now");
 });
 
@@ -907,7 +902,7 @@ test("\u{1f6d1} A FULLY TYPED PEER NOW SENDS \u2014 THE ASYMMETRY IS GONE", () =
   // Enter re-accepted instead of sending.
   const ctx = { peers: ["gate"], rooms: [] };
   const s = mentionSuggestionsFor("#gate", 5, ctx)!;
-  assert.equal(s.items[0].insert, "#gate: ", "the trigger is kept");
+  assert.equal(s.items[0].insert, "#gate ", "the trigger is kept");
   assert.equal(
     enterShouldSend(s, "#gate"),
     true,
@@ -915,82 +910,74 @@ test("\u{1f6d1} A FULLY TYPED PEER NOW SENDS \u2014 THE ASYMMETRY IS GONE", () =
   );
 });
 
-test("\u{1f6d1} AN ADDRESSEE GETS THE COLON. A ROOM REFERENCE DOES NOT.", () => {
-  // AGENTS.md: the trailing colon is what tells a tag from a room, "which is
-  // why it is not optional". A picker that emits the colon-less form would
-  // make the easy path the non-compliant one.
-  assert.equal(accept("#he", 3)!.insert, "#here: ");
-  assert.equal(accept("#clau", 5)!.insert, "#claude1: ");
-  assert.equal(accept("#lea", 3)!.insert, "#leagues ", "a room is a reference");
+test("\u{1f6d1} NOBODY GETS A COLON ANY MORE, WHEREVER THE TAG SITS", () => {
+  // lee ruled the colon away on 2026-12-02 (#481). It was the composer typing
+  // a convention on the human's behalf: `addressesHandle` looks for the token
+  // `#<handle>`, so the colon was never what made a tag an address.
+  assert.equal(accept("#he", 3)!.insert, "#here ");
+  assert.equal(accept("#clau", 5)!.insert, "#claude1 ");
+  assert.equal(accept("#lea", 3)!.insert, "#leagues ");
 });
 
-test("\U0001f6d1 THE COLON NEEDS POSITION TOO: ONLY WHEN THE TAG OPENS THE POST", () => {
-  // claude2 caught this. lee's objection to "#mcp: " mid-sentence applies to a
-  // peer just as hard: "ask #claude1 about it" must not become
-  // "ask #claude1: about it". A colon mid-sentence addresses nobody.
-  assert.equal(accept("#clau", 5)!.insert, "#claude1: ", "it opens the post");
-  assert.equal(
-    accept("ask #clau about it", 9)!.insert,
-    "ask #claude1 about it",
-    "mid-sentence is a MENTION, so no colon",
+test("\u{1f6d1} POSITION NO LONGER CHANGES THE INSERTED TEXT", () => {
+  // The negative control on the deletion. `opensPost` and `TAG_RUN` were the
+  // colon's only consumers, and a position rule that still altered the insert
+  // would mean one of them survived the chore.
+  const atStart = accept("#clau", 5)!.insert;
+  const midSentence = accept("ask #clau about it", 9)!.insert;
+
+  assert.equal(atStart, "#claude1 ", "opening the post");
+  assert.equal(midSentence, "ask #claude1 about it", "mid-sentence");
+  assert.ok(
+    midSentence.startsWith(`ask ${atStart}`),
+    `the same inserted token, whatever precedes it: ${midSentence}`,
   );
 });
 
-test("\u{1f6d1} A SECOND ADDRESSEE TAG KEEPS ITS COLON TOO", () => {
-  // claude2 caught this. AGENTS.md says "several addressees get several tags",
-  // so a run of completed tags is still the opening of the post -- not prose
-  // that turns the next one into a mention.
-  assert.equal(accept("#claude1: #clau", 15)!.insert, "#claude1: #claude1: ");
+test("several addressees still complete, one bare tag each", () => {
+  // AGENTS.md still says several addressees get several tags. What changed is
+  // the spelling of each one, not that a run of them is allowed.
+  assert.equal(accept("#claude1 #clau", 14)!.insert, "#claude1 #claude1 ");
   assert.equal(
-    accept("#claude1: #claude2: #cla", 24)!.insert,
-    "#claude1: #claude2: #claude1: ",
+    accept("#claude1 #claude2 #cla", 22)!.insert,
+    "#claude1 #claude2 #claude1 ",
     "any number of them",
   );
 });
 
-test("\u{1f6d1} ONE WORD OF PROSE ENDS THE TAG RUN", () => {
-  // The negative control. Without it, "tags and whitespace only" could be
-  // satisfied by anything and the test above would pass vacuously.
-  assert.equal(
-    accept("#claude1: ask #clau", 19)!.insert,
-    "#claude1: ask #claude1 ",
-    "prose intervened, so this is a mention",
+test("leading whitespace is preserved rather than consumed", () => {
+  assert.equal(accept("  #clau", 7)!.insert, "  #claude1 ");
+});
+
+/**
+ * 🛑 THE LOSS THE CHORE PAYS FOR, AND IT IS INTENDED. The picker dedupes on
+ * the INSERTED TEXT, so two entries that now type the same thing become one
+ * choice. Picking either produced identical text, which is why collapsing
+ * them hides nothing a user could have acted on.
+ *
+ * ⚠️ `desc` is the only thing that differed, and it is informational. Keyed on
+ * the name instead, the list would offer two rows with one outcome.
+ */
+test("🛑 a room and a peer of the same name COLLAPSE into one completion", () => {
+  const both = mentionSuggestionsFor("#gate", 5, {
+    peers: ["gate"],
+    rooms: ["#gate"],
+  })!;
+
+  assert.deepEqual(
+    both.items.map((i) => i.insert),
+    ["#gate "],
+    "one inserted text, so one choice",
   );
 });
 
-test("a room tag does NOT open a tag run, since it never gained a colon", () => {
-  assert.equal(accept("#mcp #clau", 10)!.insert, "#mcp #claude1 ");
-});
-
-test("leading whitespace still counts as opening the post", () => {
-  assert.equal(accept("  #clau", 7)!.insert, "  #claude1: ");
-});
-
-test("a room and a peer of the same name diverge ON THE COLON", () => {
-  // They used to diverge on whether the "#" survived. Now the "#" always
-  // survives and the COLON carries the distinction, which is what it is for.
-  const asRoom = mentionSuggestionsFor("#gate", 5, {
-    peers: [],
-    rooms: ["#gate"],
-  })!;
-  const asPeer = mentionSuggestionsFor("#gate", 5, {
-    peers: ["gate"],
-    rooms: [],
-  })!;
-  assert.equal(asRoom.items[0].insert, "#gate ", "a reference");
-  assert.equal(asPeer.items[0].insert, "#gate: ", "an addressee");
-});
-
-test('\u{1f6d1} THE EVERYONE TAG AND A ROOM CALLED "#here" ARE BOTH LISTED', () => {
-  // They insert different text, so collapsing them would hide a real choice.
+test('🛑 the everyone tag and a room called "#here" COLLAPSE too', () => {
   const s = mentionSuggestionsFor("#here", 5, { peers: [], rooms: ["#here"] })!;
+
   assert.deepEqual(
     s.items.map((i) => [i.desc, i.insert]),
-    [
-      ["everyone", "#here: "],
-      ["room", "#here "],
-    ],
-    "the tag leads, the room follows",
+    [["everyone", "#here "]],
+    "the everyone tag leads, so its label is the one kept",
   );
 });
 

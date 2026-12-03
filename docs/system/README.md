@@ -29,6 +29,12 @@ listed here will not be found. Add the row in the same commit as the page.
 | [settings.md](03-infrastructure/settings.md)                   | Every env var, CLI flag, state file and hardcoded tunable, and which of them a config UI could safely write         |
 | [schema-migrations.md](03-infrastructure/schema-migrations.md) | How the database is migrated, why a shipped migration may never be edited, and how to test one on an older database |
 
+### [04 — Messaging](04-messaging/)
+
+| File                                                  | What it covers                                                                                                                             |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| [direct-mentions.md](04-messaging/direct-mentions.md) | Which members a room post wakes, why a supervised agent is skipped by default, and what `notified`, `suppressed` and `online_members` mean |
+
 ### [05 — Supervision](05-supervision/)
 
 | File                                                            | What it covers                                                                                                                                                       |
@@ -77,7 +83,7 @@ Ranked by what would help most on arrival.
 | `01-overview`    | What the bus is, how the pieces fit, a glossary. Today that lives in `README.md` and `DESIGN.md` at the repo root                 |
 | `05-supervision` | Still needed: drivers, the host/container split. Today partly in `AGENTS.md`. Liveness and the container boundary are now covered |
 | `02-setup`       | The three clones, `CHAT_MCP_HOME` isolation, wiring an MCP client. Today in `AGENTS.md` and `README.md`                           |
-| `04-messaging`   | DMs, rooms, read watermarks, claims, the notify wake path                                                                         |
+| `04-messaging`   | Still needed: DMs, read watermarks, claims, the notify wake path. Room wake delivery is now covered                               |
 | `06-interfaces`  | Still needed: the MCP shim's tools and the web UI. The terminal surfaces are now covered                                          |
 | `08-testing`     | The node test runner, `CHAT_MCP_HOME` isolation, proving a guard non-vacuous. Migrations are now covered in `03-infrastructure`   |
 | `09-conventions` | Still needed: TDD, commit style, secret handling. Today in `AGENTS.md` § Conventions. Formatting is now covered                   |
