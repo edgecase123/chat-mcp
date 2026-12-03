@@ -3,7 +3,10 @@ import type { Db } from "../storage/db.js";
 import type { MessageKind } from "../storage/dao.js";
 import { notifyPeer } from "../notify/bus.js";
 import { suppressesRoomWake } from "./mentions.js";
-import { readRegistrationsOrEmpty } from "../supervise/registrations.js";
+import {
+  isSupervisedIn,
+  readRegistrationsOrEmpty,
+} from "../supervise/registrations.js";
 import { assertRoomName } from "../util/naming.js";
 
 export const MAX_BODY_BYTES = 64 * 1024;
@@ -127,7 +130,7 @@ export function sendToRoom(db: Db, input: SendToRoomInput): SendToRoomResult {
   // must not fail a room post for every member of every room, alerts included.
   // Unknown supervision resolves to DELIVER, which loses a saved turn rather
   // than a message.
-  const registered = readRegistrationsOrEmpty().agents;
+  const registrations = readRegistrationsOrEmpty();
 
   let notified = 0;
   let online_members = 0;
@@ -146,7 +149,7 @@ export function sendToRoom(db: Db, input: SendToRoomInput): SendToRoomResult {
         kind,
         agentKind: agent?.kind ?? null,
         stored: agent?.mentions_only ?? null,
-        isSupervised: registered[member] !== undefined,
+        isSupervised: isSupervisedIn(registrations, member),
       })
     ) {
       suppressed += 1;

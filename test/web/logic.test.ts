@@ -403,6 +403,9 @@ test("🛑 a peer offers Kick, and never Delete or Leave", () => {
     // #397 slice 3b — a per-agent setting, so it sits with the utilities and
     // ABOVE the destructive entry, which stays last.
     "Set Threshold",
+    // #481 slice 5 — the other per-agent setting, so it sits beside the one
+    // above and ABOVE the destructive entry, which stays last.
+    "Wake on mentions only",
     "Kick",
   ]);
   assert.ok(!texts(PEER).includes("Delete"), "a peer is not deletable");

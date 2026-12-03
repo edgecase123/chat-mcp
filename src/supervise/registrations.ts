@@ -223,6 +223,25 @@ export function registrationFor(handle: string): AgentRegistration | null {
 }
 
 /**
+ * Does `agents.json` declare this handle, so a supervisor starts it?
+ *
+ * 🛑 THE CONFIG IS A PARAMETER, NOT A READ. Every caller already holds one,
+ * and `registrationFor` re-reads the file per call — which is why `whoami`
+ * reads once and passes it down a `peers.map`.
+ */
+export function isSupervisedIn(
+  config: RegistrationConfig,
+  handle: string,
+): boolean {
+  // 🛑 `hasOwn`, NOT `!== undefined`. `agents.json` is JSON.parse'd into an
+  // ordinary object, so bracket access walks the prototype chain and
+  // `constructor` — a handle `isHandle` accepts — reads as DECLARED on a file
+  // that never named it. Reading as supervised defaults it to mentions-only,
+  // so an untagged room post would never wake it. See the proto-key test.
+  return Object.hasOwn(config.agents, handle);
+}
+
+/**
  * Store `handle`'s pair, replacing any record it already had.
  *
  * 🛑 REPLACED, NOT MERGED. Both fields are required, so a merge could only

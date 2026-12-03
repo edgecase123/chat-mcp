@@ -65,8 +65,10 @@ import {
   realContainedDir,
   resolveHintQuery,
 } from "./file-hints.js";
+import { resolveMentionsOnly } from "../../messaging/mentions.js";
 import {
   RegistrationInputError,
+  isSupervisedIn,
   readRegistrations,
   readRegistrationsOrEmpty,
   registerAgent,
@@ -520,6 +522,8 @@ export async function route(
     return handleLiveAgents(res, ctx);
   if (path === "/api/context-gate" && req.method === "POST")
     return handleContextGateSet(req, res, ctx);
+  if (path === "/api/mentions-only" && req.method === "POST")
+    return handleMentionsOnlySet(req, res, ctx);
   if (path === "/api/agents/stop" && req.method === "POST")
     return handleStopAgents(req, res, ctx);
   if (path === "/api/agents" && req.method === "GET")
@@ -1176,6 +1180,43 @@ export function reportsContextOf(
   return stored === undefined ? null : reportsContextFor(stored.vendor);
 }
 
+/** Which layer decided a peer's mentions-only rule. `gateFields`' vocabulary. */
+export type MentionsOnlySource = "override" | "supervised" | "default";
+
+/**
+ * The mentions-only rule a peer is ACTUALLY woken by, and the layer that
+ * answered — #481 slice 5.
+ *
+ * 🛑 RESOLVED HERE BECAUSE ONE INPUT IS `agents.json`, which the page cannot
+ * read. Same reason `reports_context` and `vendor` resolve in this handler.
+ *
+ * ⚠️ THE STORED VALUE STAYS ON THE WIRE TOO, inside the row spread. A control
+ * that saw only the effective rule could not tell a supervised default from an
+ * override, so "clear the override" would look like it did nothing.
+ */
+function mentionsOnlyFields(
+  config: RegistrationConfig,
+  agent: { handle: string; mentions_only: number | null },
+): {
+  mentions_only_effective: boolean;
+  mentions_only_source: MentionsOnlySource;
+} {
+  const supervised = isSupervisedIn(config, agent.handle);
+
+  return {
+    mentions_only_effective: resolveMentionsOnly(
+      agent.mentions_only,
+      supervised,
+    ),
+    mentions_only_source:
+      agent.mentions_only !== null
+        ? "override"
+        : supervised
+          ? "supervised"
+          : "default",
+  };
+}
+
 /**
  * The vendor a peer row is labelled with, or `null` when neither source knows
  * (#482 slice 2b).
@@ -1259,6 +1300,10 @@ function handleWhoami(res: ServerResponse, ctx: RouteContext): void {
       // layer it came from. Resolved here for the same reason as the ramp:
       // the three-layer rule has one home and the browser cannot import it.
       ...gateFields(ctx.db, a.handle),
+      // #481 slice 5 — the rule this peer is woken by, for the row's menu
+      // entry. The toggle needs the effective value to render a checkmark and
+      // the stored one to know whether clearing is a no-op.
+      ...mentionsOnlyFields(registrations, a),
     })),
     rooms: myRooms.map((r) => ({
       ...r,
@@ -1558,6 +1603,60 @@ async function handleRoomStyle(
  * only guard. It exists to answer 400 rather than 500, and the tests assert the
  * stored value as well as the status.
  */
+/**
+ * The operator's Direct Mentions Only switch for one agent (#481).
+ *
+ * 🛑 THE OPERATOR'S, NOT THE AGENT'S. lee ruled it at `#mcp` 20401. There is
+ * deliberately no MCP tool, so an agent cannot choose its own wake rule — and
+ * therefore cannot opt out of a review request.
+ *
+ * 🛑 NO GLOBAL SCOPE, UNLIKE `context-gate`. The default is COMPUTED from
+ * whether `agents.json` declares the handle, so there is no stored layer below
+ * this one for an absent handle to mean. A missing handle is a 400, not a
+ * default-setter.
+ */
+async function handleMentionsOnlySet(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: RouteContext,
+): Promise<void> {
+  const body = (await readJsonBody(req)) as {
+    handle?: unknown;
+    mentions_only?: unknown;
+  };
+
+  // ⚠️ TYPE-CHECKED BEFORE PRESENCE, for the reason `handleContextGateSet`
+  // carries: a non-string handle reaches SQLite and comes back as a raw driver
+  // message, a 500 where every other bad input gets a clean 400.
+  if ("handle" in body && typeof body.handle !== "string") {
+    return respondJson(res, { error: "handle must be a string" }, 400);
+  }
+  if (typeof body.handle !== "string" || body.handle === "") {
+    return respondJson(res, { error: "a handle is required" }, 400);
+  }
+
+  const value = body.mentions_only;
+  // 🛑 AN ENUM OF THREE, NOT A NUMBER. `2` is not "more on", and storing it
+  // would read truthy through `resolveMentionsOnly` for a value no surface can
+  // produce. `null` is the clear.
+  if (value !== null && value !== 0 && value !== 1) {
+    return respondJson(
+      res,
+      { error: "mentions_only must be 1, 0, or null to clear the override" },
+      400,
+    );
+  }
+
+  // 🛑 THE BOOLEAN IS THE 404. An UPDATE against a missing row is a silent
+  // no-op in SQL, so a 200 here would tell the operator a toggle landed on an
+  // agent that does not exist.
+  if (!dao.setAgentMentionsOnly(ctx.db, body.handle, value)) {
+    return respondJson(res, { error: `unknown agent: ${body.handle}` }, 404);
+  }
+
+  respondJson(res, { handle: body.handle, mentions_only: value });
+}
+
 async function handleContextGateSet(
   req: IncomingMessage,
   res: ServerResponse,

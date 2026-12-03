@@ -1156,8 +1156,13 @@ function itemMenu({ kind, label, target }) {
     copyName: () => copyTargetName(label),
     leaveRoom: () => leaveRoomEntry(label),
     deleteRoom: () => deleteRoomEntry(label),
-    kickPeer: () => kickPeer(label),
+    // 🛑 `target`, LIKE ITS TWO NEIGHBOURS. `label` is the same string at every
+    // call site today, so this was correct by equality and nothing asserted the
+    // equality. The day `label` becomes a display name, Kick removes the wrong
+    // handle while the other two keep working.
+    kickPeer: () => kickPeer(target),
     setThreshold: () => openThreshold(target),
+    toggleMentionsOnly: () => toggleMentionsOnly(target),
   };
 
   return h(
@@ -1167,11 +1172,16 @@ function itemMenu({ kind, label, target }) {
       role: "menu",
       onclick: (e) => e.stopPropagation(),
     },
-    menuEntriesFor(kind, label).map((e) => menuEntry(e, handlers[e.action])),
+    menuEntriesFor(kind, label).map((e) =>
+      // 🛑 THE CHECKMARK IS READ HERE, NOT IN `menuEntriesFor`. That function
+      // is pure and `label` is all it gets; the current rule needs the peer
+      // row, which only this side can see.
+      menuEntry(e, handlers[e.action], e.checkable && mentionsOnlyOf(target)),
+    ),
   );
 }
 
-function menuEntry(entry, action) {
+function menuEntry(entry, action, checked = false) {
   // 🛑 A MISSING HANDLER IS A DEAD BUTTON, NOT AN ERROR. onclick closes the
   // menu before it would throw, so an action added in logic.js and never
   // wired here reads as "the app is fine". Disabled says otherwise. Not a
@@ -1206,8 +1216,14 @@ function menuEntry(entry, action) {
         closeItemMenu();
         action(entry);
       },
+      // 🛑 `menuitemcheckbox`, NOT `menuitem`. A screen reader announces the
+      // checked state off the role, so a bare ✓ in the text would be the only
+      // thing carrying it and would reach nobody not looking at the pixels.
+      ...(entry.checkable
+        ? { role: "menuitemcheckbox", "aria-checked": String(checked) }
+        : {}),
     },
-    [entry.text],
+    [checked ? `${entry.text} \u2713` : entry.text],
   );
 }
 
@@ -1305,6 +1321,52 @@ function closeItemMenu() {
   if (state.openMenuFor === null) return;
   state.openMenuFor = null;
   renderSidebar();
+}
+
+/**
+ * The rule `handle` is woken by right now, straight off its peer row.
+ *
+ * ⚠️ FALSE FOR A HANDLE WITH NO ROW. A room row reaches here with a room name
+ * when some future entry is marked checkable, and an unknown handle is not
+ * mentions-only — it is unknown. The menu must render either way.
+ */
+function mentionsOnlyOf(handle) {
+  return (
+    state.peers.find((p) => p.handle === handle)?.mentions_only_effective ===
+    true
+  );
+}
+
+/**
+ * Flip whether a room post has to name this agent to wake it.
+ *
+ * 🛑 IT WRITES AN EXPLICIT 1 OR 0, NEVER `null`. Clearing the override would
+ * hand the handle back to the computed default, and for a supervised agent
+ * that default is ON — so "turn it off" would silently turn it back on. The
+ * menu has one click and therefore cannot offer the third state.
+ *
+ * 🛑 THE FLIP IS OFF THE EFFECTIVE VALUE, NOT THE STORED ONE. A supervised
+ * agent with `mentions_only: null` is already ON, so flipping the stored
+ * `null` would read as OFF and the click would do nothing visible.
+ */
+async function toggleMentionsOnly(handle) {
+  const next = mentionsOnlyOf(handle) ? 0 : 1;
+  try {
+    await api("/api/mentions-only", {
+      method: "POST",
+      body: JSON.stringify({ handle, mentions_only: next }),
+    });
+    toast(
+      next === 1
+        ? `${handle} wakes on mentions only`
+        : `${handle} wakes on every post`,
+      "info",
+    );
+    await fetchWhoami();
+    renderSidebar();
+  } catch (e) {
+    toast(`could not change ${handle}'s wake rule: ${e.message}`, "error");
+  }
 }
 
 async function kickPeer(handle) {
