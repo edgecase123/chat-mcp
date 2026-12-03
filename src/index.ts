@@ -448,28 +448,28 @@ if (!firstArg || !KNOWN_SUBCOMMANDS.has(firstArg)) {
     .action(async (action: string, token: string | undefined, o: AuthOpts) => {
       const { setVendorToken, setGhToken, clearGhToken } =
         await import("./supervise/auth.js");
+      const { authSecretStdinRefusal } =
+        await import("./supervise/authSecretStdin.js");
 
       /**
        * 🛑 ON STDIN, NEVER AS AN ARGUMENT. A secret in argv is readable
        * through `ps` and `/proc/<pid>/cmdline` for the life of the process,
-       * which AGENTS.md forbids in those words.
+       * which AGENTS.md forbids in those words. The two refusals live in
+       * `authSecretStdinRefusal` so a test can reach them (#485).
        *
        * Both tokens come through here. `set-token` took the Claude token in
        * argv until review pointed out that one command cannot refuse the
        * exposure for one credential and accept it for the other.
        */
       const readSecretFromStdin = async (usage: string): Promise<string> => {
-        if (token) {
-          console.error(
-            `Error: refusing a token in argv — it is readable via \`ps\`. Pipe it instead: ${usage}`,
-          );
-          process.exit(1);
-        }
+        const refusal = authSecretStdinRefusal(
+          token,
+          Boolean(process.stdin.isTTY),
+          usage,
+        );
 
-        // Without this an interactive run blocks on an empty terminal with no
-        // indication that it is waiting for anything.
-        if (process.stdin.isTTY) {
-          console.error(`Error: this reads the token on stdin, e.g. ${usage}`);
+        if (refusal) {
+          console.error(refusal);
           process.exit(1);
         }
 
