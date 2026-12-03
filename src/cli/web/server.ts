@@ -1095,7 +1095,7 @@ async function handleUpload(
     total += (c as Buffer).length;
     // ⚠️ REACHED ONLY BY A CHUNKED BODY OR A LYING `Content-Length`, since the
     // declared length is refused above. Here the body is already in flight, so
-    // the refusal is flushed BEFORE the socket goes — hence the `finish` hook.
+    // `tooLarge` arms the drain BEFORE it writes the 413 — see its own note.
     if (total > max) {
       return tooLarge(req, res);
     }

@@ -82,6 +82,8 @@ POST /api/uploads?name=<encoded filename>
 
 **No multipart parser.** One file per request, the name in the query, the bytes as the body. A dependency would buy nothing: the browser loops and posts each file itself.
 
+🛑 **Nothing prunes `~/.chat-mcp/uploads`.** One directory per drop, kept forever. The per-request cap bounds how fast it grows and nothing bounds the total, and a single upload may be 160x a message body — 10 MB against the 64 KB `MAX_BODY_BYTES`. Retention is an open question, filed as #510.
+
 **`write`, not `admin`.** The route saves bytes under the state dir and runs nothing, so it ranks with sending a message rather than with `/api/agents/start`. A `write` credential can already grow that same disk one message at a time, and the cap is what bounds how fast.
 
 ## The cap

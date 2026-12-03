@@ -270,6 +270,11 @@ export function ensureLogDir(): string {
  * A child of the state dir, so `assertProjectDirOutsideState`'s `stateDir()`
  * branch already refuses an overlapping project directory — the same
  * containment `logDir` has.
+ *
+ * ⚠️ NOTHING PRUNES THESE. One directory per drop, kept forever, and a single
+ * upload may be 160x a message body — 10 MB against `MAX_BODY_BYTES`. So the
+ * per-request cap bounds the RATE and nothing bounds the total. Filed as a
+ * question; the directory-per-drop layout makes "prune by mtime" the cheap fix.
  */
 export function uploadsDir(): string {
   return join(stateDir(), "uploads");
