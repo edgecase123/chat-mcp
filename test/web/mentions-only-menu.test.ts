@@ -122,3 +122,62 @@ test("🛑 the handler POSTs /api/mentions-only with the FLIPPED effective value
   assert.match(body, /\/api\/mentions-only/);
   assert.match(body, /mentions_only/);
 });
+
+/**
+ * 🛑 THE ROLE AND THE `aria-checked` ARE THE ONLY THINGS A SCREEN READER HAS.
+ * `menuEntry`'s own comment asserts that, and nothing proved it — so both were
+ * silently deletable while the ✓ in the text survived, which is exactly the
+ * state the comment calls broken. Raised by claude2 on PR 511.
+ */
+test("🛑 a checkable entry renders as a CHECKBOX, not a plain menuitem", () => {
+  const body = fnBody("menuEntry");
+
+  assert.match(body, /role: "menuitemcheckbox"/);
+  assert.match(body, /"aria-checked": String\(checked\)/);
+});
+
+/**
+ * 🛑 THE CONTROL. The ✓ alone must not be what carries the state, so the role
+ * has to be conditional on `checkable` rather than applied to every entry —
+ * `role: "menuitem"` is still correct for the other five.
+ */
+test("🛑 the checkbox role is CONDITIONAL, so a plain entry keeps menuitem", () => {
+  const body = fnBody("menuEntry");
+
+  assert.match(body, /entry\.checkable\s*\?/);
+  assert.match(body, /role: "menuitem"/);
+});
+
+/**
+ * 🛑 ALL THREE PEER HANDLERS PASS `target`, AND THAT IS A UNIFORMITY RULE
+ * RATHER THAN A BUG FIX. Measured on PR 511: `label` and `target` are the SAME
+ * STRING at every `sidebarItem` call site today, so `kickPeer(label)` was
+ * correct by equality and nothing asserted the equality. lee's uniformity rule
+ * of 2026-12-01 covers it — "buys nothing functional" is not grounds to skip a
+ * sibling site. Found by claude2.
+ */
+test("🛑 every peer handler takes the row's TARGET, so none relies on the equality", () => {
+  const menu = fnBody("itemMenu");
+
+  for (const call of [
+    /kickPeer: \(\) => kickPeer\(target\)/,
+    /setThreshold: \(\) => openThreshold\(target\)/,
+    /toggleMentionsOnly: \(\) => toggleMentionsOnly\(target\)/,
+  ]) {
+    assert.match(menu, call);
+  }
+  // ⚠️ `copyName` IS DELIBERATELY EXCLUDED. It puts text on the clipboard for a
+  // human to read, so the DISPLAY label is the right input there — the rule is
+  // "a handler that posts a HANDLE takes target", not "nothing takes label".
+  for (const call of [
+    /kickPeer\(label\)/,
+    /openThreshold\(label\)/,
+    /toggleMentionsOnly\(label\)/,
+  ]) {
+    assert.doesNotMatch(
+      menu,
+      call,
+      "a handler posts the row's LABEL, which is only equal to target by coincidence",
+    );
+  }
+});

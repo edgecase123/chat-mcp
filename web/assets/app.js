@@ -1156,7 +1156,11 @@ function itemMenu({ kind, label, target }) {
     copyName: () => copyTargetName(label),
     leaveRoom: () => leaveRoomEntry(label),
     deleteRoom: () => deleteRoomEntry(label),
-    kickPeer: () => kickPeer(label),
+    // 🛑 `target`, LIKE ITS TWO NEIGHBOURS. `label` is the same string at every
+    // call site today, so this was correct by equality and nothing asserted the
+    // equality. The day `label` becomes a display name, Kick removes the wrong
+    // handle while the other two keep working.
+    kickPeer: () => kickPeer(target),
     setThreshold: () => openThreshold(target),
     toggleMentionsOnly: () => toggleMentionsOnly(target),
   };

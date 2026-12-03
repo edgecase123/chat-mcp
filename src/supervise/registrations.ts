@@ -233,7 +233,12 @@ export function isSupervisedIn(
   config: RegistrationConfig,
   handle: string,
 ): boolean {
-  return config.agents[handle] !== undefined;
+  // 🛑 `hasOwn`, NOT `!== undefined`. `agents.json` is JSON.parse'd into an
+  // ordinary object, so bracket access walks the prototype chain and
+  // `constructor` — a handle `isHandle` accepts — reads as DECLARED on a file
+  // that never named it. Reading as supervised defaults it to mentions-only,
+  // so an untagged room post would never wake it. See the proto-key test.
+  return Object.hasOwn(config.agents, handle);
 }
 
 /**
