@@ -79,6 +79,39 @@ test("a handle containing a dash is matched literally", () => {
 });
 
 /**
+ * 🛑 A WORD BOUNDARY IS NOT ENOUGH, AND THIS IS THE CASE IT MISSES. `-` is
+ * legal in a handle and is NOT a word character, so `\b` finds a boundary
+ * inside `#cursor1-agent` and hands that post to `cursor1` as well.
+ *
+ * It is not hypothetical: `cursor1` is live and supervised, so its default is
+ * ON, and lee posted the literal string `#cursor1-agent` on this bus.
+ *
+ * ⚠️ THE ORIGINAL TEST CHECKED ONE DIRECTION ONLY — the long handle against
+ * the short tag. The leak is the other way round. claude2 found it.
+ */
+test("a shorter handle is NOT addressed by a longer one that extends it with a dash", () => {
+  assert.equal(addressesHandle("#cursor1-agent go", "cursor1"), false);
+  assert.equal(addressesHandle("#claude1-bot", "claude1"), false);
+});
+
+/**
+ * `_` is legal in a handle too. It happens to be a word character, so `\b`
+ * already refused it — pinned so the fix for `-` cannot regress it.
+ */
+test("an underscore extension does not address the shorter handle either", () => {
+  assert.equal(addressesHandle("#claude1_bot", "claude1"), false);
+});
+
+/**
+ * The stop characters are the ones a handle may NOT contain, so punctuation
+ * that could never continue a handle still addresses it.
+ */
+test("punctuation that cannot be part of a handle still addresses it", () => {
+  assert.equal(addressesHandle("#claude1.", "claude1"), true);
+  assert.equal(addressesHandle("#claude1/x", "claude1"), true);
+});
+
+/**
  * 🛑 A WAKE WITH NO BODY MUST NOT BE SUPPRESSED BY ACCIDENT. The fallback
  * notify path carries no payload, so a matcher that answers `false` on an
  * absent body would silently drop it. The CALLER decides; this says `false`

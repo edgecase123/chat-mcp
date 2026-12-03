@@ -13,17 +13,25 @@ export const HERE_TAG = "#here";
 const RE_SYNTAX = /[.*+?^${}()|[\]\\-]/g;
 
 /**
- * 🛑 THE BOUNDARY IS WHY THIS IS A REGEX AND NOT AN `indexOf`. `#claude10`
- * starts with `#claude1`, and a substring test hands a post to an agent it
- * never named. Three forms were measured on the ticket and `\b` is the only
- * one correct on every row.
+ * The characters a handle may contain, from `HANDLE_RE` in `util/naming.ts`.
  *
- * 🛑 AND THE LEADING `#` IS WHY IT IS NOT A WORD MATCH. A post can discuss
+ * 🛑 THE STOP RULE IS "NOT A HANDLE CHARACTER", NOT A WORD BOUNDARY. `\b`
+ * refuses `#claude10` and `#claude1_bot`, because a digit and an underscore
+ * are word characters — but `-` is legal in a handle and is NOT one, so `\b`
+ * finds a boundary inside `#cursor1-agent` and addresses `cursor1` as well.
+ * `cursor1` is live and supervised, so that post would have woken it.
+ */
+const HANDLE_CHARS = "a-z0-9_-";
+
+/**
+ * 🛑 THE LEADING `#` IS WHY THIS IS NOT A WORD MATCH. A post can discuss
  * `cursor1` while addressing somebody else; the hash is what makes it an
  * address rather than a mention of a name.
  */
 function tagPattern(tag: string): RegExp {
-  return new RegExp(`#${tag.replace(RE_SYNTAX, "\\$&")}\\b`, "i");
+  const literal = tag.replace(RE_SYNTAX, "\\$&");
+
+  return new RegExp(`#${literal}(?![${HANDLE_CHARS}])`, "i");
 }
 
 /**
