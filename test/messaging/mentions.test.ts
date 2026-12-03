@@ -174,3 +174,35 @@ test("any non-zero stored value is a yes", () => {
   assert.equal(resolveMentionsOnly(2, false), true);
   assert.equal(resolveMentionsOnly(-1, false), true);
 });
+
+/**
+ * 🛑 A TAG MUST BE PRECEDED BY WHITESPACE OR START THE BODY. lee ruled it on
+ * `#mcp` 20347: *"`foo#claude1` could mean something else entirely."*
+ *
+ * A URL fragment and an issue ref both carry a `#` mid-token, so without this
+ * the matcher reads either as an address.
+ */
+test("a tag glued to a preceding word addresses nobody", () => {
+  assert.equal(addressesHandle("foo#claude1", "claude1"), false);
+  assert.equal(addressesHandle("http://x/y#claude1", "claude1"), false);
+  assert.equal(addressesHandle("see#here", "claude1"), false);
+});
+
+test("a tag at the very start still addresses the handle", () => {
+  assert.equal(addressesHandle("#claude1 go", "claude1"), true);
+});
+
+test("a tag after a newline or a tab still addresses the handle", () => {
+  assert.equal(addressesHandle("line one\n#claude1 go", "claude1"), true);
+  assert.equal(addressesHandle("x\t#claude1", "claude1"), true);
+});
+
+/**
+ * ⚠️ TWO TAGS WITH NO SPACE BETWEEN THEM. The second is preceded by a handle
+ * character, so only the first addresses anybody. Pinned because the run form
+ * `#a #b #c` is the supported one and this is what distinguishes them.
+ */
+test("a tag glued to the previous tag addresses only the first", () => {
+  assert.equal(addressesHandle("#claude1#claude2", "claude1"), true);
+  assert.equal(addressesHandle("#claude1#claude2", "claude2"), false);
+});

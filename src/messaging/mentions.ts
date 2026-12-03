@@ -27,11 +27,15 @@ const HANDLE_CHARS = "a-z0-9_-";
  * 🛑 THE LEADING `#` IS WHY THIS IS NOT A WORD MATCH. A post can discuss
  * `cursor1` while addressing somebody else; the hash is what makes it an
  * address rather than a mention of a name.
+ *
+ * 🛑 AND THE `#` ITSELF MUST OPEN A TOKEN. A URL fragment and an issue ref
+ * both carry a `#` mid-token, so `foo#claude1` is not an address — lee ruled
+ * it on `#mcp` 20347. Whitespace or the start of the body, nothing else.
  */
 function tagPattern(tag: string): RegExp {
   const literal = tag.replace(RE_SYNTAX, "\\$&");
 
-  return new RegExp(`#${literal}(?![${HANDLE_CHARS}])`, "i");
+  return new RegExp(`(?:^|\\s)#${literal}(?![${HANDLE_CHARS}])`, "i");
 }
 
 /**
