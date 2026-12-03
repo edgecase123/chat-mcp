@@ -6,6 +6,8 @@
  * test it asks (#481).
  */
 
+import type { MessageKind } from "../storage/dao.js";
+
 /** The tag that addresses every member of the room. */
 export const HERE_TAG = "#here";
 
@@ -45,10 +47,7 @@ const OPENERS = "\\s*_~";
 function tagPattern(tag: string): RegExp {
   const literal = tag.replace(RE_SYNTAX, "\\$&");
 
-  return new RegExp(
-    `(?:^|[${OPENERS}])#${literal}(?![${HANDLE_CHARS}])`,
-    "i",
-  );
+  return new RegExp(`(?:^|[${OPENERS}])#${literal}(?![${HANDLE_CHARS}])`, "i");
 }
 
 /**
@@ -98,4 +97,42 @@ export function resolveMentionsOnly(
   if (stored !== null) return stored !== 0;
 
   return isSupervised;
+}
+
+/**
+ * Must this room post's wake be withheld from this member?
+ *
+ * The whole decision in one place, because the loop that asks it has three
+ * other jobs and a condition spread across them is a condition nobody reads.
+ *
+ * 🛑 IT WITHHOLDS THE WAKE, NEVER THE MESSAGE. The post is still in the room
+ * and still unread, so `room_inbox` reaches it either way.
+ */
+export interface RoomWakeInput {
+  /** The post's body, which is where the address is looked for. */
+  readonly body: string;
+  /** The member the wake would go to. */
+  readonly member: string;
+  /** The post's kind. `undefined` is the insert default, which is `chat`. */
+  readonly kind: MessageKind | undefined;
+  /** `metadata.kind` on the member's row, or `null` when it has no row. */
+  readonly agentKind: string | null;
+  /** `agents.mentions_only`, or `null` when the row is absent or unset. */
+  readonly stored: number | null;
+  /** Whether `agents.json` declares this handle, so a supervisor starts it. */
+  readonly isSupervised: boolean;
+}
+
+/** `metadata.kind` for a person. A person is never suppressed. */
+const HUMAN_KIND = "human";
+
+export function suppressesRoomWake(input: RoomWakeInput): boolean {
+  // An omitted kind is `chat`, which `insertMessage` also defaults it to.
+  if (input.kind !== undefined && input.kind !== "chat") return false;
+
+  if (input.agentKind === HUMAN_KIND) return false;
+
+  if (!resolveMentionsOnly(input.stored, input.isSupervised)) return false;
+
+  return !addressesHandle(input.body, input.member);
 }

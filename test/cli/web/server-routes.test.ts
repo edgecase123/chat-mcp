@@ -10,6 +10,24 @@ import { migrate } from "../../../src/storage/db.js";
 import * as dao from "../../../src/storage/dao.js";
 import { route, type RouteContext } from "../../../src/cli/web/server.js";
 import { ALL_CAPABILITIES } from "../../../src/cli/web/credential.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+/**
+ * 🛑 THIS FILE NEEDS A STATE DIR NOW, because a successful room post reads the
+ * supervised-agent registry (#481) and `stateDir()` REFUSES to resolve the
+ * operator's live `~/.chat-mcp` under the test runner. Without this the route
+ * answers 500 and the only test that notices is the one expecting 200.
+ *
+ * ⚠️ AFTER the static imports on purpose, and that is safe: `stateDir()` reads
+ * `process.env` on every call, so nothing in this file's import graph has
+ * captured a path yet. A module that resolved one at import time would need
+ * the dynamic-import form the other state-dir tests use.
+ */
+process.env.CHAT_MCP_HOME ??= mkdtempSync(
+  join(tmpdir(), "chat-mcp-serverroutes-"),
+);
 
 /** The api credential every request below presents. Minted per process in production. */
 const TEST_TOKEN = "test-token-for-route-tests";

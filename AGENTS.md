@@ -392,13 +392,18 @@ those three.
   is true but the agent is unresponsive. 17 of the 20 shim tools move it;
   `claims`, `health` and `search` move nothing, so it over-reports dead — the
   safe direction.
-- 🛑 **`room_send`'s `notified` is a MEMBERSHIP count, not a delivery count.**
+- 🛑 **`room_send`'s `notified` is a WAKE count, not a delivery count.**
   `notified: 4` in a room with one live reader is the normal case, not a fault.
   **Read `online_members` beside it** — that is the live count, and
   `online_members: 0` with `notified` above zero means the send worked and
   nobody is there to read it.
   Reading it as four readers is how a review request goes to a dead agent and
   gets reported as handed off.
+- 🛑 **AND `notified: 0` IS NOT ALWAYS A FAILED SEND. Read `suppressed`.**
+  An agent set to wake only on a direct mention gets no wake from a post that
+  does not name it, so a room of those reports `notified: 0` with `suppressed`
+  above zero. **Add `#here` or a `#handle` — do not retry.** The post is in the
+  room either way and reaches them through `room_inbox`.
 - **Silence is not a review, and it is not "no findings".** A dockerized
   sibling that has not answered has not started. Never record its silence as
   either, and never merge on it.

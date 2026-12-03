@@ -152,8 +152,30 @@ test("🚨 notified is still on the wire, unchanged", async () => {
   ctx.db.close();
 });
 
+/**
+ * 🛑 `suppressed` ANSWERS "WHY WAS NOBODY WOKEN", and a sender that cannot see
+ * it reads `notified: 0` as a failed send (#481). The fixture registers no
+ * supervised agent, so zero here is the honest figure — the suppression
+ * behaviour itself is pinned in `test/messaging/room-send-mentions-only`.
+ */
+test("🚨 room_send serialises suppressed on the wire, in snake case", async () => {
+  const sender = `wk-${process.pid}-e`;
+  const room = `#${sender}`;
+  const ctx = contextFor(sender);
+  seed(ctx, room, sender);
+
+  const payload = await callRoomSend(ctx, room);
+
+  assert.ok(
+    Object.prototype.hasOwnProperty.call(payload, "suppressed"),
+    `the wire key is missing; got ${JSON.stringify(Object.keys(payload))}`,
+  );
+  assert.equal(payload.suppressed, 0, "nobody in this fixture is supervised");
+  ctx.db.close();
+});
+
 /** The whole wire shape, so an added or renamed key cannot pass unseen. */
-test("🚨 the room_send wire shape is exactly these five keys", async () => {
+test("🚨 the room_send wire shape is exactly these six keys", async () => {
   const sender = `wk-${process.pid}-d`;
   const room = `#${sender}`;
   const ctx = contextFor(sender);
@@ -163,7 +185,14 @@ test("🚨 the room_send wire shape is exactly these five keys", async () => {
 
   assert.deepEqual(
     Object.keys(payload).sort(),
-    ["message_id", "notified", "online_members", "room", "sent_at"].sort(),
+    [
+      "message_id",
+      "notified",
+      "online_members",
+      "room",
+      "sent_at",
+      "suppressed",
+    ].sort(),
   );
   ctx.db.close();
 });
