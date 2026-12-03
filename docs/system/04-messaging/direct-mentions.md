@@ -74,6 +74,20 @@ file.
 | `mentions_only_effective` | the rule the agent is actually woken by         |
 | `mentions_only_source`    | `override`, `supervised`, or `default`          |
 
+**The web UI's control is the row's `⋯` menu — "Wake on mentions only".** lee
+ruled that shape at `#mcp` 20410, over a switch in a settings panel. It carries
+a ✓ when the rule is on, and `role="menuitemcheckbox"` so a screen reader
+announces the state rather than relying on the tick.
+
+🛑 **ONE CLICK WRITES AN EXPLICIT `1` OR `0`, NEVER `null`.** The menu cannot
+offer the third state. Clearing the override hands the handle back to the
+computed default, and for a supervised agent that default is ON — so "turn it
+off" from a menu that cleared instead would silently turn it back on.
+
+⚠️ **THE FLIP READS THE EFFECTIVE VALUE, NOT THE STORED ONE.** A supervised
+agent with `mentions_only: null` is already on, so flipping the stored `null`
+would read as off and the click would appear to do nothing.
+
 ⚠️ **BOTH THE STORED AND THE EFFECTIVE VALUE ARE ON THE WIRE, and they answer
 different questions.** `mentions_only: null` with
 `mentions_only_effective: true` is a supervised default, so "clear the
@@ -208,7 +222,8 @@ completes to `#claude1 `, wherever the caret sits.
 | `src/shim/tools/room_send.ts`    | puts `suppressed` on the wire for an agent                           |
 | `src/supervise/registrations.ts` | `agents.json` + `isSupervisedIn`, which answers "is this supervised" |
 | `src/cli/web/server.ts`          | `POST /api/mentions-only`, and the three `whoami` peer fields        |
-| `web/assets/logic.js`            | the composer's tag completion                                        |
+| `web/assets/logic.js`            | the composer's tag completion, and the row menu's toggle entry       |
+| `web/assets/app.js`              | the toggle's handler, and the ✓ the entry renders with               |
 
 ## Related docs
 

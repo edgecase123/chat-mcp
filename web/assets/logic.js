@@ -317,7 +317,7 @@ const MENU_COMMANDS = {
  * @param {'room' | 'peer'} kind
  * @param {string} label
  * @returns {{ text: string, title: string, action: string, prefill?: string,
- *             destructive?: boolean }[]}
+ *             destructive?: boolean, checkable?: boolean }[]}
  */
 export function menuEntriesFor(kind, label) {
   if (kind === "room") {
@@ -386,6 +386,22 @@ export function menuEntriesFor(kind, label) {
       text: "Set Threshold",
       title: `Set the context restart threshold for ${label}`,
       action: "setThreshold",
+    },
+    {
+      // #481 slice 5 — lee ruled option A at `#mcp` 20410: the row's menu,
+      // toggled on click, rather than a switch in a settings panel.
+      //
+      // 🛑 NO ELLIPSIS, AND THE REASON IS THE OPPOSITE OF `Set Threshold`'s.
+      // That one opens a modal; this one acts immediately. Either way the
+      // ellipsis would promise the composer, which `logic.test.ts` pins.
+      //
+      // 🛑 `checkable`, BECAUSE THIS FUNCTION CANNOT KNOW THE ANSWER. It is
+      // given `kind` and `label`, and the current rule needs `agents.json`.
+      // The renderer reads it off the peer row and draws the mark.
+      text: "Wake on mentions only",
+      title: `Wake ${label} only when a room post names it`,
+      action: "toggleMentionsOnly",
+      checkable: true,
     },
     {
       text: "Kick",
