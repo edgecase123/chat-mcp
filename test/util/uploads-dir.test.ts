@@ -91,7 +91,10 @@ test("🛑 newUploadToken's own output satisfies uploadPathFor, in both directio
   for (let i = 0; i < 20; i += 1) {
     const t = newUploadToken();
 
-    assert.equal(uploadPathFor(t, "notes.txt"), join(uploadsDir(), t, "notes.txt"));
+    assert.equal(
+      uploadPathFor(t, "notes.txt"),
+      join(uploadsDir(), t, "notes.txt"),
+    );
   }
 });
 
